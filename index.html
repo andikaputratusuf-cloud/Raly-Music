@@ -130,6 +130,9 @@ h3{color:var(--ac);font-size:13px;margin:20px 4px 8px;text-transform:uppercase;l
 .au-rm input:checked+.cb{background:#2f6fed;border-color:#2f6fed;color:#fff}.au-rm .cb svg{width:12px;height:12px}
 .au-go{width:100%;background:#2f6fed;color:#fff;border-radius:15px;padding:15px;font-weight:700;font-size:16px;box-shadow:0 8px 22px rgba(47,111,237,.4);transition:.2s}
 .au-go:disabled{opacity:.6}
+.up{display:flex;gap:14px;align-items:center;margin:6px 0 4px}.up-a{width:84px;height:84px;border-radius:50%;object-fit:cover;background:var(--sh);border:1px solid var(--bd);flex:none}
+.up-b{height:110px;border-radius:18px;background:var(--sh) center/cover;border:1px solid var(--bd);margin:6px 0}
+.up-ac{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.up-ac .btn{padding:9px 14px;font-size:14px}.up-st{width:100%;font-size:12px;color:var(--ac)}
 .au-cf{display:flex;justify-content:center;margin:2px 0 10px;min-height:65px}
 .au-sw{text-align:center;color:#6b7280;font-size:13px;margin:16px 0 4px}.au-sw a{color:#2f6fed;font-weight:700;cursor:pointer}
 /* dock */
@@ -279,6 +282,12 @@ body[data-v=chat] #mini{display:none}
 const SB_URL='https://zgrmccbpxyvlstqldyhk.supabase.co', SB_KEY='sb_publishable_g7g6urPjkEGsZhvMleD_Qw_4Oae4xSs';
 const CHANNEL_URL='https://whatsapp.com/channel/0029VbDDinF3wtbFoo8Sn81q';
 const TURNSTILE_KEY='0x4AAAAAAG3F-P63h0hh2kDK'; // Site Key Cloudflare Turnstile (lihat petunjuk). Kosong = verifikasi tidak ditampilkan
+// Unggah foto: isi salah satu atau keduanya (urutan: Cloudinary dulu, lalu Firebase sebagai cadangan)
+const UPLOAD={
+  cloudName:'j95eblgg',   // Cloudinary: Cloud name
+  preset:'tree_chat',      // Cloudinary: nama Upload Preset (mode Unsigned)
+  fbBucket:''     // Firebase: nama bucket, mis. 'proyekmu.firebasestorage.app' atau 'proyekmu.appspot.com'
+};
 const API_BASE=''; // '' = domain yang sama (Vercel). Jika Raly di-host di tempat lain: 'https://nama-proyek.vercel.app'
 
 let RM=localStorage.getItem('raly_rm')!=='0'; // "Ingat saya"
@@ -294,7 +303,7 @@ const isStaff=()=>prof&&(prof.is_dev||prof.is_admin);
 const badge=(d,a)=>d?'<span class="chk" title="Developer">✓</span> <span class="dev">DEV</span>':a?'<span class="chk b" title="Admin">✓</span> <span class="dev b">ADMIN</span>':'';
 
 /* ================= PENGATURAN & TEMA ================= */
-const S=Object.assign({theme:matchMedia('(prefers-color-scheme:light)').matches?'light':'dark',accent:'blue',region:'ID',dyn:true,radio:true,vol:100},jget('raly_s',{}));
+const S=Object.assign({theme:matchMedia('(prefers-color-scheme:light)').matches?'light':'dark',accent:'blue',region:'ID',dyn:true,radio:true,bg:true,vol:100},jget('raly_s',{}));
 const saveS=()=>jset('raly_s',S);
 const ACC={ // [dark primary, dark on, dark container, light primary, light on, light container]
   blue:['#A8C7FA','#062E6F','#0842A0','#1B5FC7','#fff','#D8E5FF','Biru'],
@@ -472,20 +481,21 @@ async function delSong(id){
 
 /* ================= PEMUTAR ================= */
 const A=new Audio();A.preload='auto';
+let userPaused=false,bgTry=0,bgT0=0,hiddenAt=0,playingAtHide=false,kaCtx=null;
 let yp=null,ytReady=false,ytPending=null,eng=null,cur=null,ctx=[],queue=[],isP=false,shufOn=false,repMode=0,errRun=0,sleepT=null,sleepAt=0;
 function ytInit(){
   if(yp||ytInit.l)return;ytInit.l=true;
   const mk=()=>{yp=new YT.Player('ytp',{height:'200',width:'200',playerVars:{autoplay:0,controls:0,disablekb:1,fs:0,iv_load_policy:3,modestbranding:1,playsinline:1,rel:0,origin:location.origin},events:{
     onReady:()=>{ytReady=true;try{yp.setVolume(S.vol)}catch{}if(ytPending){const id=ytPending;ytPending=null;yp.loadVideoById(id)}},
-    onStateChange:e=>{if(eng!=='y')return;const s=e.data;if(s===1){setP(true);errRun=0;uiTime()}else if(s===2)setP(false);else if(s===0)ended()},
+    onStateChange:e=>{if(eng!=='y')return;const s=e.data;if(s===1){setP(true);errRun=0;bgTry=0;uiTime()}else if(s===2){setP(false);bgRecover()}else if(s===0)ended()},
     onError:()=>{if(eng!=='y')return;toast('Lagu ini tidak bisa diputar di sini, dilewati…');if(++errRun<5)setTimeout(()=>next(true),700);else{setP(false);errRun=0}}}})};
   if(window.YT&&YT.Player)mk();else{window.onYouTubeIframeAPIReady=mk;const s=document.createElement('script');s.src='https://www.youtube.com/iframe_api';document.head.append(s)}
 }
-function hardStop(){try{A.pause()}catch{};try{yp&&ytReady&&yp.pauseVideo()}catch{};ytPending=null;setP(false)}
+function hardStop(){userPaused=true;try{A.pause()}catch{};try{yp&&ytReady&&yp.pauseVideo()}catch{};ytPending=null;setP(false)}
 function play(t,list){
   if(!t)return;
   if(list)ctx=list;
-  hardStop();cur=t;
+  hardStop();userPaused=false;cur=t;keepAlive();
   if(t.audioUrl){eng='a';A.src=t.audioUrl;A.volume=S.vol/100;A.play().catch(()=>toast('Link audio tidak bisa diputar'))}
   else if(t.videoId){eng='y';ytInit();if(ytReady){try{yp.setVolume(S.vol);yp.loadVideoById(t.videoId)}catch{ytPending=t.videoId}}else ytPending=t.videoId}
   else return toast('Lagu ini tidak punya sumber audio');
@@ -500,11 +510,28 @@ const slim=t=>({videoId:t.videoId,songId:t.songId,title:t.title,artist:t.artist,
 function playK(k,lid){const t=TR[k];if(!t)return;play(t,lid&&LISTS[lid]?LISTS[lid]:undefined)}
 function playAll(lid,sh){const l=LISTS[lid]||[];if(!l.length)return toast('Daftar kosong');shufOn=!!sh;shufUi();play(sh?l[Math.floor(Math.random()*l.length)]:l[0],l)}
 function setP(v){isP=v;const b=$('#pp');if(b)b.innerHTML=ic(v?'pause':'play',22);const c=$('#npp');if(c)c.innerHTML=ic(v?'pause':'play',30);if('mediaSession' in navigator)navigator.mediaSession.playbackState=v?'playing':'paused'}
-function toggle(){if(!cur)return;if(eng==='a'){A.paused?A.play():A.pause()}else if(yp&&ytReady){yp.getPlayerState()===1?yp.pauseVideo():yp.playVideo()}}
+function toggle(){if(!cur)return;userPaused=isP;keepAlive();if(eng==='a'){A.paused?A.play():A.pause()}else if(yp&&ytReady){yp.getPlayerState()===1?yp.pauseVideo():yp.playVideo()}}
 const T=()=>eng==='a'?A.currentTime||0:(yp&&ytReady&&yp.getCurrentTime?yp.getCurrentTime()||0:0);
 const D=()=>{const d=eng==='a'?A.duration:(yp&&ytReady&&yp.getDuration?yp.getDuration():0);return d&&isFinite(d)?d:(cur&&cur.duration)||0};
+function keepAlive(){
+  try{if(!kaCtx){const C=window.AudioContext||window.webkitAudioContext;kaCtx=new C();const o=kaCtx.createOscillator(),g=kaCtx.createGain();g.gain.value=.0005;o.frequency.value=20;o.connect(g);g.connect(kaCtx.destination);o.start()}
+    if(kaCtx.state==='suspended')kaCtx.resume()}catch{}
+}
+// Pemulihan latar belakang: jika YouTube menjeda sendiri saat layar dikunci / pindah aplikasi, putar lagi
+function bgRecover(){
+  if(!S.bg||userPaused||!cur||eng!=='y')return;
+  if(!(document.hidden||Date.now()-hiddenAt<3000))return;
+  const now=Date.now();if(now-bgT0>8000){bgT0=now;bgTry=0}
+  if(bgTry++>=5)return;
+  setTimeout(()=>{try{if(!userPaused&&yp&&ytReady&&yp.getPlayerState()!==1)yp.playVideo()}catch{}},350*bgTry);
+}
+document.addEventListener('visibilitychange',()=>{
+  if(document.hidden){hiddenAt=Date.now();playingAtHide=isP&&!userPaused;return}
+  keepAlive();
+  if(S.bg&&playingAtHide&&!userPaused&&cur&&!isP){try{eng==='a'?A.play():(yp&&ytReady&&yp.playVideo())}catch{}}
+});
 function seek(s){if(eng==='a')A.currentTime=s;else if(yp&&ytReady)yp.seekTo(s,true)}
-A.onplay=()=>eng==='a'&&setP(true);A.onpause=()=>eng==='a'&&setP(false);A.onerror=()=>{if(eng==='a'&&cur){toast('Audio tidak bisa diputar, dilewati…');if(++errRun<5)setTimeout(()=>next(true),700)}};A.onplaying=()=>errRun=0;
+A.onplay=()=>eng==='a'&&setP(true);A.onpause=()=>{if(eng!=='a')return;setP(false);if(S.bg&&!userPaused&&document.hidden&&!A.ended){setTimeout(()=>{if(!userPaused)A.play().catch(()=>{})},400)}};A.onerror=()=>{if(eng==='a'&&cur){toast('Audio tidak bisa diputar, dilewati…');if(++errRun<5)setTimeout(()=>next(true),700)}};A.onplaying=()=>errRun=0;
 A.onended=()=>eng==='a'&&ended();
 function ended(){if(repMode===2){seek(0);eng==='a'?A.play():yp.playVideo();return}next(true)}
 const curList=()=>ctx.length?ctx:songs;
@@ -943,18 +970,75 @@ function setV(){
   <h3>Tampilan</h3><div class="sg">${it('palette','Tema',dark?'Gelap (AMOLED)':'Terang',`S.theme='${dark?'light':'dark'}';saveS();applyTheme();setV()`,sw(dark))}
   <div class="si" style="cursor:default"><span class="ci">${ic('palette',20)}</span><div><b>Warna aksen</b><div class="swatches" style="padding-bottom:0;margin-top:8px">${Object.entries(ACC).map(([k,a])=>`<i class="${S.accent===k?'on':''}" title="${a[6]}" style="background:${dark?a[0]:a[3]}" onclick="S.accent='${k}';saveS();applyTheme();setV()"></i>`).join('')}</div></div></div>
   ${it('disc','Warna dinamis','Latar pemutar mengikuti sampul',`S.dyn=!S.dyn;saveS();if(cur)paint(cur);setV()`,sw(S.dyn))}</div>
-  <h3>Pemutaran</h3><div class="sg">${it('radio','Radio otomatis','Lanjut lagu serupa saat antrean habis',`S.radio=!S.radio;saveS();setV()`,sw(S.radio))}${it('compass','Wilayah konten','Tangga lagu & rekomendasi: '+S.region,`regionForm()`)}${it('moon','Timer tidur',sleepAt?'Berhenti '+new Date(sleepAt).toLocaleTimeString('id-ID',{hour:'2-digit',minute:'2-digit'}):'Mati','sleepForm()')}</div>
+  <h3>Pemutaran</h3><div class="sg">${it('radio','Radio otomatis','Lanjut lagu serupa saat antrean habis',`S.radio=!S.radio;saveS();setV()`,sw(S.radio))}${it('moon','Putar di latar belakang','Coba lanjut memutar saat layar dikunci',`S.bg=!S.bg;saveS();setV()`,sw(S.bg))}${it('compass','Wilayah konten','Tangga lagu & rekomendasi: '+S.region,`regionForm()`)}${it('moon','Timer tidur',sleepAt?'Berhenti '+new Date(sleepAt).toLocaleTimeString('id-ID',{hour:'2-digit',minute:'2-digit'}):'Mati','sleepForm()')}</div>
   <h3>Akun</h3><div class="sg">${it('user','Profil','Foto, banner, dan bio','profForm()')}${prof.is_dev?it('user','Kelola admin','Jadikan atau cabut admin','adminForm()'):''}${it('out','Keluar','','logout()')}</div>
   <h3>Komunitas</h3><div class="sg">${it('info','Pengumuman','Kabar dari developer',"go('ann')")}${it('mega','Gabung Saluran','Info rilis dan update',"window.open(CHANNEL_URL,'_blank')")}${it('info','Tentang','Raly Music v2.0 · musik dari YouTube Music',"toast('Raly Music v2.0')")}</div>`;
 }
 function regionForm(){modal(`<h2>Wilayah konten</h2>${Object.keys(CHQ).map(r=>`<div class="si" onclick="S.region='${r}';saveS();closeM();setV()"><div><b>${r}</b></div>${S.region===r?ic('plus',18):''}</div>`).join('')}`)}
 function profForm(){
-  modal(`<h2>Edit profil</h2><small>Link foto profil</small><input id="sa" value="${esc(prof.avatar||'')}" placeholder="https://..."><small>Link banner</small><input id="sb" value="${esc(prof.banner||'')}" placeholder="https://..."><small>Bio</small><textarea id="bi" rows="3" maxlength="200">${esc(prof.bio||'')}</textarea><button class="btn" style="width:100%;margin-top:8px" onclick="saveProf()">Simpan perubahan</button>`);
+  modal(`<h2>Edit profil</h2>
+  <small>Foto profil</small>
+  <div class="up"><img class="up-a" id="pvA" alt="" src="${esc(prof.avatar||DEF)}" onerror="this.onerror=null;this.src=DEF"><div class="up-ac"><button class="btn g" onclick="pickImg('A')">Pilih foto</button><button class="btn g" onclick="clrImg('A')">Hapus</button><span class="up-st" id="stA"></span></div></div>
+  <small>Banner</small>
+  <div class="up-b" id="pvB" style="background-image:url('${esc(prof.banner||'').replace(/'/g,'%27')}')"></div>
+  <div class="up-ac"><button class="btn g" onclick="pickImg('B')">Pilih banner</button><button class="btn g" onclick="clrImg('B')">Hapus</button><span class="up-st" id="stB"></span></div>
+  <input type="file" id="fl" accept="image/*" hidden>
+  <small style="display:block;margin-top:12px">Atau tempel link foto profil</small><input id="sa" value="${esc(prof.avatar||'')}" placeholder="https://..." oninput="pvUpd()">
+  <small>Atau tempel link banner</small><input id="sb" value="${esc(prof.banner||'')}" placeholder="https://..." oninput="pvUpd()">
+  <small>Bio</small><textarea id="bi" rows="3" maxlength="200">${esc(prof.bio||'')}</textarea><button class="btn" id="svP" style="width:100%;margin-top:8px" onclick="saveProf()">Simpan perubahan</button>`);
+}
+function pvUpd(){const a=$('#sa').value.trim(),b=$('#sb').value.trim();$('#pvA').src=a||DEF;$('#pvB').style.backgroundImage=b?`url("${b.replace(/"/g,'%22')}")`:'none'}
+function clrImg(k){$(k==='A'?'#sa':'#sb').value='';pvUpd()}
+function pickImg(k){const f=$('#fl');f.value='';f.onchange=()=>f.files[0]&&doUp(k,f.files[0]);f.click()}
+let upBusy=false;
+async function doUp(k,file){
+  const st=$('#st'+k);
+  if(!/^image\//.test(file.type))return toast('Pilih file gambar (JPG/PNG/WebP)');
+  if(file.size>15*1024*1024)return toast('Gambar terlalu besar (maks 15 MB)');
+  upBusy=true;$('#svP').disabled=true;st.textContent='Menyiapkan gambar…';
+  try{
+    const blob=await shrinkImg(file,k);
+    st.textContent='Mengunggah…';
+    const url=await uploadImg(blob,k);
+    $(k==='A'?'#sa':'#sb').value=url;pvUpd();st.textContent='✓ Terunggah — tekan Simpan perubahan';
+  }catch(e){st.textContent='';toast(e.message||'Gagal mengunggah')}
+  upBusy=false;$('#svP')&&($('#svP').disabled=false);
+}
+async function shrinkImg(file,k){
+  const bm=await createImageBitmap(file,{imageOrientation:'from-image'});
+  let sx=0,sy=0,sw=bm.width,sh=bm.height,ow,oh;
+  if(k==='A'){const m=Math.min(sw,sh);sx=(sw-m)/2;sy=(sh-m)/2;sw=sh=m;ow=oh=Math.min(512,m)}
+  else{const maxH=sw/2.4;if(sh>maxH){sy=(sh-maxH)/2;sh=maxH}ow=Math.min(1280,sw);oh=Math.round(ow*sh/sw)}
+  const c=document.createElement('canvas');c.width=ow;c.height=oh;const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,ow,oh);x.drawImage(bm,sx,sy,sw,sh,0,0,ow,oh);
+  return await new Promise((ok,no)=>c.toBlob(b=>b?ok(b):no(new Error('Gagal memproses gambar')),'image/jpeg',.85));
+}
+async function upCloudinary(blob,k){
+  const fd=new FormData();fd.append('file',blob,(k==='A'?'avatar':'banner')+'.jpg');fd.append('upload_preset',UPLOAD.preset);fd.append('folder','raly/'+me.id);
+  const r=await fetch(`https://api.cloudinary.com/v1_1/${UPLOAD.cloudName}/image/upload`,{method:'POST',body:fd});
+  const j=await r.json().catch(()=>({}));
+  if(!r.ok||!j.secure_url)throw new Error('Cloudinary: '+(j.error&&j.error.message||r.status));
+  return j.secure_url.replace('/upload/','/upload/f_auto,q_auto/');
+}
+async function upFirebase(blob,k){
+  const name=`${k==='A'?'avatars':'banners'}/${me.id}_${Date.now()}.jpg`;
+  const r=await fetch(`https://firebasestorage.googleapis.com/v0/b/${UPLOAD.fbBucket}/o?name=${encodeURIComponent(name)}`,{method:'POST',headers:{'Content-Type':'image/jpeg'},body:blob});
+  const j=await r.json().catch(()=>({}));
+  if(!r.ok)throw new Error('Firebase: '+(j.error&&j.error.message||r.status));
+  return `https://firebasestorage.googleapis.com/v0/b/${UPLOAD.fbBucket}/o/${encodeURIComponent(j.name||name)}?alt=media`+(j.downloadTokens?`&token=${j.downloadTokens}`:'');
+}
+async function uploadImg(blob,k){
+  const order=[];
+  if(UPLOAD.cloudName&&UPLOAD.preset)order.push(upCloudinary);
+  if(UPLOAD.fbBucket)order.push(upFirebase);
+  if(!order.length)throw new Error('Unggah belum diatur — isi UPLOAD di index.html, atau tempel link.');
+  let err;for(const f of order){try{return await f(blob,k)}catch(e){err=e;console.warn(e)}}
+  throw err;
 }
 async function saveProf(){
+  if(upBusy)return toast('Tunggu unggahan selesai');
   const o={avatar:$('#sa').value.trim(),banner:$('#sb').value.trim(),bio:$('#bi').value.trim()};
   const {data,error}=await sb.from('profiles').update(o).eq('id',me.id).select().single();
-  if(error)return toast(error.message);prof=data;closeM();toast('Perubahan disimpan');
+  if(error)return toast(error.message);prof=data;closeM();toast('Perubahan disimpan');if(view==='me'||view==='user')go(view,viewArg,true);
 }
 
 function splashOut(){const e=$('#splash');if(!e||e.classList.contains('out'))return;e.classList.add('out');setTimeout(()=>e.remove(),800)}
