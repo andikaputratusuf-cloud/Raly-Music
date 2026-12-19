@@ -147,6 +147,17 @@ export default async function handler(req, res) {
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Headers', 'Content-Type, x-yt-cookie');
   if (req.method === 'OPTIONS') return res.status(204).end();
+  if (req.query.r === 'img') {
+    try {
+      const u = new URL(String(req.query.u || ''));
+      if (!/(^|\.)(ytimg\.com|googleusercontent\.com|ggpht\.com|cloudinary\.com)$/.test(u.hostname)) return res.status(403).end();
+      const r = await fetch(u, { signal: AbortSignal.timeout(8000) });
+      if (!r.ok) return res.status(502).end();
+      res.setHeader('Content-Type', r.headers.get('content-type') || 'image/jpeg');
+      res.setHeader('Cache-Control', 'public, max-age=86400');
+      return res.status(200).send(Buffer.from(await r.arrayBuffer()));
+    } catch { return res.status(400).end(); }
+  }
   const h = handlers[req.query.r];
   if (!h) return res.status(404).json({ error: 'Unknown route' });
   try { res.status(200).json(await h(req.query, req)); }
