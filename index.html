@@ -125,6 +125,25 @@ body.nogl .cgl{backdrop-filter:none;-webkit-backdrop-filter:none;background:var(
 .ctt{text-align:center;margin-top:18px;font-size:30px}.csub{display:block;text-align:center;margin:4px 0 18px}
 .ccard{border-radius:26px;padding:6px 16px;margin-bottom:16px}.chd{display:flex;justify-content:space-between;padding:6px 8px;color:var(--sub);font-weight:600}
 .mrow{display:flex;align-items:center;gap:12px;padding:10px 0;cursor:pointer}.mrow img{width:50px;height:50px;border-radius:50%;object-fit:cover;background:var(--sh)}.mrow b{display:block;font-size:17px}.mrow b.dv{color:#e7c25a}.mrow b.ad{color:#6cb6ff}.you{font-weight:400;color:var(--sub)}
+
+/* ---- halaman playlist ---- */
+.plw{margin:calc(max(16px,env(safe-area-inset-top))*-1) -16px 0;position:relative}
+.plc{display:grid;gap:0;aspect-ratio:1/.92;overflow:hidden;background:var(--sh)}
+.plc.n1{grid-template-columns:1fr}.plc.n2{grid-template-columns:1fr 1fr}.plc.n4{grid-template-columns:1fr 1fr;grid-template-rows:1fr 1fr}
+.plc img{width:100%;height:100%;object-fit:cover;display:block;min-height:0}
+.plc .ph{display:flex;align-items:center;justify-content:center;font-size:64px;color:var(--sub)}
+.plw::after{content:"";position:absolute;left:0;right:0;top:0;aspect-ratio:1/.92;background:linear-gradient(to bottom,rgba(0,0,0,.25) 0%,transparent 22%,color-mix(in srgb,var(--pt,#3a2a22) 55%,transparent) 62%,var(--bg) 100%);pointer-events:none}
+.pltop{position:absolute;z-index:2;top:max(12px,env(safe-area-inset-top));left:12px;right:12px;display:flex;justify-content:space-between}
+.pltop .ib{background:rgba(0,0,0,.42);border-color:rgba(255,255,255,.18);color:#fff}
+.plin{position:relative;z-index:1;padding:0 16px;margin-top:calc(-1 * clamp(70px,22vw,120px))}
+.plin h1{font-size:34px;line-height:1.1;letter-spacing:-.8px;margin:0 0 10px;text-shadow:0 2px 14px rgba(0,0,0,.35)}
+.plow{display:flex;align-items:center;gap:10px;font-weight:700;margin-bottom:4px}.plow .oa{width:28px;height:28px;border-radius:50%;background:var(--ac);color:var(--onac);display:flex;align-items:center;justify-content:center;font-size:13px;overflow:hidden;flex:none}.plow .oa img{width:100%;height:100%;object-fit:cover}
+.plmeta{color:var(--sub);font-size:15px;margin:6px 0 16px}
+.plact{display:flex;gap:10px;align-items:center}.plact .pp{flex:1;height:54px;border-radius:999px;background:var(--tx);color:var(--bg);font-weight:800;font-size:17px;display:flex;align-items:center;justify-content:center;gap:10px}.plact .rb{width:54px;height:54px;border-radius:50%;background:var(--sh);border:1px solid var(--bd);display:flex;align-items:center;justify-content:center;flex:none}
+.plsort{display:flex;gap:10px;margin:16px 0 8px}.plsort .sp{flex:1;height:44px;border-radius:999px;border:1px solid var(--bd);background:var(--sh);padding:0 16px;text-align:left;font-weight:700;font-size:15px;display:flex;align-items:center;gap:6px}.plsort .lk{width:44px;height:44px;display:flex;align-items:center;justify-content:center;color:var(--sub);font-size:20px}.plsort .lk.on{color:var(--ac)}
+.plrow{display:flex;align-items:center;gap:14px;padding:8px 0}.plrow .th img{width:54px;height:54px;border-radius:8px;object-fit:cover;display:block;background:var(--sh)}.plrow .th{flex:none;cursor:pointer}
+.plrow .i{flex:1;min-width:0;cursor:pointer}.plrow .i b{display:block;font-size:16px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.plrow .i b.pl{color:var(--ac)}.plrow .i small{display:flex;align-items:center;gap:6px;font-size:14px;color:var(--sub);white-space:nowrap;overflow:hidden}.plrow .i small .hh{color:var(--sub);flex:none}
+.plrow .mb{color:var(--sub)}
 #main{position:fixed;inset:0;overflow-y:auto;padding:max(16px,env(safe-area-inset-top)) 16px 200px;max-width:720px;margin:auto;scrollbar-width:none}
 #main::-webkit-scrollbar{display:none}
 h1{font-size:28px;letter-spacing:-.6px;font-weight:800}
@@ -905,6 +924,11 @@ async function detailV(a){
   try{
     const d=await api('detail',{kind:a.kind,id:a.id,gl:S.region});if(stale(rt))return;
     const tr=d.tracks||[],lid=lst(tr);
+    if(a.kind!=='artist'){
+      const tr2=plSort(tr),lid2=lst(tr2);
+      $('#main').innerHTML=plHead({title:d.title,cover:d.thumbnail,owner:String(d.subtitle||'').split('•')[0].trim()||'YouTube Music',tr:tr2,lid:lid2,sort:true})+`<div class="plin" style="margin-top:0">${tr2.map(t=>plRow(t,lid2)).join('')||'<small>Tidak ada lagu.</small>'}</div>`+shelf('Album & single',d.albums||[])+shelf('Muncul di',d.featuredOn||[]);
+      return;
+    }
     $('#main').innerHTML=`<div class="hd">${bk()}<span></span></div><div class="dh ${a.kind==='artist'?'ar':''}">${IMG(d.thumbnail)}<div style="min-width:0"><h1>${esc(d.title)}</h1><small>${esc(d.subtitle||'')}</small></div></div>
     <div class="acts"><button class="btn" onclick="playAll('${lid}')">${ic('play',18)}Putar</button><button class="btn g" onclick="playAll('${lid}',1)">${ic('shuffle',18)}Acak</button></div>
     ${a.kind==='artist'?'<h2>Lagu teratas</h2>':''}${tr.map((t,i)=>trow(t,lid,{n:i+1})).join('')||'<small>Tidak ada lagu.</small>'}
@@ -939,11 +963,34 @@ function queueV(){
 function newPl(){modal(`<h2>Playlist baru</h2><input id="pn" placeholder="Nama playlist"><button class="btn" style="width:100%;margin-top:8px" onclick="savePl()">Buat</button>`)}
 async function savePl(){const n=$('#pn').value.trim();if(!n)return;const {error}=await sb.from('playlists').insert({user_id:me.id,name:n});if(error)return toast(error.message);closeM();if(view==='lib')lib()}
 async function delPl(id){if(!confirm('Hapus playlist ini?'))return;await sb.from('playlists').delete().eq('id',id);lib()}
+
+/* ---- halaman playlist gaya baru ---- */
+const PLS={sort:'custom',lock:true};
+function plSort(tr){const a=[...tr];if(PLS.sort==='judul')a.sort((x,y)=>String(x.title).localeCompare(y.title));else if(PLS.sort==='artis')a.sort((x,y)=>String(x.artist).localeCompare(y.artist));else if(PLS.sort==='durasi')a.sort((x,y)=>(y.duration||0)-(x.duration||0));return a}
+function plRow(t,lid,extra){
+  const k=reg(t),dur=t.duration?fmt(t.duration):'',on=cur&&tk(cur)===k;
+  return `<div class="plrow"><div class="th" onclick="playK('${k}','${lid}')">${IMG(thumbOf(t))}</div><div class="i" onclick="playK('${k}','${lid}')"><b class="${on?'pl':''}">${esc(t.title)}</b><small>${isLiked(t)?`<span class="hh">${ic('heart',14,true)}</span>`:''}<span style="overflow:hidden;text-overflow:ellipsis">${esc(t.artist)}${dur?' • '+dur:''}</span></small></div>${extra||''}<button class="mb ib0" onclick="menu('${k}')" aria-label="Menu">${ic('more',20)}</button></div>`;
+}
+function plHead(o){
+  const tr=o.tr,th=[o.cover,...tr.map(thumbOf)].filter(Boolean);let cells='',n;
+  if(!th.length){n=1;cells='<div class="ph">♪</div>'}
+  else if(th.length===1){n=1;cells=IMG(th[0])}
+  else if(th.length<4){n=2;cells=IMG(th[0])+IMG(th[1])}
+  else{n=4;cells=th.slice(0,4).map(u=>IMG(u)).join('')}
+  const tot=tr.reduce((a,t)=>a+(t.duration||0),0),hue=hashHue(o.title);
+  return `<div class="plw" style="--pt:hsl(${hue} 38% 30%)"><div class="plc n${n}">${cells}</div><div class="pltop">${bk()}${o.top||''}</div></div>
+  <div class="plin"><h1>${esc(o.title)}</h1><div class="plow"><span class="oa">${o.ownerImg?`<img src="${esc(o.ownerImg)}" onerror="this.remove()" alt="">`:esc((o.owner||'?').slice(0,1).toUpperCase())}</span>${esc(o.owner||'')}</div>
+  <div class="plmeta">${tr.length} lagu${tot?' • '+fmt(tot):''}</div>
+  ${tr.length?`<div class="plact"><button class="pp" onclick="playAll('${o.lid}')">${ic('play',20)}Putar</button><button class="rb" onclick="playAll('${o.lid}',1)" aria-label="Acak">${ic('shuffle',22)}</button>${o.menu?`<button class="rb" onclick="${o.menu}" aria-label="Menu">${ic('more',22)}</button>`:''}</div>`:''}
+  ${o.sort?`<div class="plsort"><button class="sp" onclick="plSortMenu()">${{custom:'Urutan kustom',judul:'Judul A–Z',artis:'Artis A–Z',durasi:'Terlama'}[PLS.sort]} ▾</button>${o.lockable?`<button class="lk ${PLS.lock?'':'on'}" onclick="PLS.lock=!PLS.lock;go(view,viewArg,true)" aria-label="Kunci">${PLS.lock?'🔒':'🔓'}</button>`:''}</div>`:''}</div>`;
+}
+function plSortMenu(){const it=(k,t)=>`<div class="si" onclick="PLS.sort='${k}';closeM();go(view,viewArg,true)"><div><b>${t}${PLS.sort===k?' ✓':''}</b></div></div>`;modal(`<h2>Urutkan</h2>${it('custom','Urutan kustom')}${it('judul','Judul A–Z')}${it('artis','Artis A–Z')}${it('durasi','Durasi terpanjang')}`)}
 async function plv(id){
   const rt=RT;
   const [{data:p},{data}]=await Promise.all([sb.from('playlists').select('name').eq('id',id).single(),sb.from('playlist_songs').select('songs(*)').eq('playlist_id',id)]);if(stale(rt))return;
-  const tr=(data||[]).map(x=>x.songs).filter(Boolean).map(fromSong),lid=lst(tr);PLTR[id]={tr,name:p?.name||'Playlist'};
-  $('#main').innerHTML=`<div class="hd">${bk()}<h1 style="font-size:22px">${esc(p?.name)}</h1><button class="ib" onclick="plMenu('${id}')" aria-label="Menu" style="font-size:22px">⋮</button></div>${tr.length?`<div class="acts"><button class="btn" onclick="playAll('${lid}')">${ic('play',18)}Putar</button><button class="btn g" onclick="playAll('${lid}',1)">${ic('shuffle',18)}Acak</button></div>`:''}${tr.map(t=>trow(t,lid,{extra:`<button class="mb" onclick="rmPl('${id}','${t.songId}')" aria-label="Hapus dari playlist">✕</button>`})).join('')||'<small>Playlist kosong. Pilih ⋯ pada lagu lalu "Ke playlist".</small>'}`;
+  const raw=(data||[]).map(x=>x.songs).filter(Boolean).map(fromSong),tr=plSort(raw),lid=lst(tr);PLTR[id]={tr:raw,name:p?.name||'Playlist'};
+  $('#main').innerHTML=plHead({title:p?.name||'Playlist',owner:prof.username,ownerImg:prof.avatar,tr,lid,menu:`plMenu('${id}')`,sort:true,lockable:true})+
+   `<div class="plin" style="margin-top:0">${tr.map(t=>plRow(t,lid,PLS.lock?'':`<button class="mb" onclick="rmPl('${id}','${t.songId}')" aria-label="Hapus dari playlist">✕</button>`)).join('')||'<small>Playlist kosong. Pilih ⋯ pada lagu lalu "Ke playlist".</small>'}</div>`;
 }
 async function rmPl(p,s){await sb.from('playlist_songs').delete().eq('playlist_id',p).eq('song_id',s);go('plv',p,true)}
 async function ensureSong(t){
@@ -1330,7 +1377,7 @@ async function saveProf(){
 }
 
 /* ================= POSTER LAGU ================= */
-const PO={pool:[],pick:[],name:'',tracks:[],cards:[],photo:null,cut:null,busy:false,tok:0,L:{s:1,x:.5,y:.5,rot:0,flip:false},
+const PO={pool:[],pick:[],name:'',tracks:[],cards:[],photo:null,cut:null,bgp:null,fl:'fg',LB:{s:1,x:.5,y:.5,rot:0,flip:false},busy:false,tok:0,L:{s:1,x:.5,y:.5,rot:0,flip:false},
   ratio:'9:16',lay:'orbit',big:false,seed:1,sel:0,tab:'foto',size:1920,
   gs:{mode:'asap',persp:50,thick:40,blur:60,clear:50},
   bg:{mode:'asli',dim:15,blur:0,vig:30,glow:35,glowc:'auto',solid:'#1b1b22'},
@@ -1450,16 +1497,16 @@ function poDrawCard(x,W,H,c,idx){
 
 /* ---- latar & efek ---- */
 function poCoverDraw(x,img,W,H){const s=Math.max(W/img.width,H/img.height);x.drawImage(img,(W-img.width*s)/2,(H-img.height*s)/2,img.width*s,img.height*s)}
-function poLayer(x,img,W,H){
-  const l=PO.L,o=l.rot%2,iw=o?img.height:img.width,ih=o?img.width:img.height,sc=Math.max(W/iw,H/ih)*l.s;
+function poLayer(x,img,W,H,l){
+  l=l||PO.L;const o=l.rot%2,iw=o?img.height:img.width,ih=o?img.width:img.height,sc=Math.max(W/iw,H/ih)*l.s;
   x.save();x.translate(l.x*W,l.y*H);x.rotate(l.rot*Math.PI/2);x.scale(l.flip?-1:1,1);x.drawImage(img,-img.width*sc/2,-img.height*sc/2,img.width*sc,img.height*sc);x.restore();
 }
 function poSoften(x,W,H,amt){if(amt<=0)return;let d=1+amt/6;const a=document.createElement('canvas');a.width=Math.max(4,W/d|0);a.height=Math.max(4,H/d|0);const q=a.getContext('2d');q.drawImage(x.canvas,0,0,a.width,a.height);const b=document.createElement('canvas');b.width=Math.max(4,a.width/2|0);b.height=Math.max(4,a.height/2|0);b.getContext('2d').drawImage(a,0,0,b.width,b.height);x.drawImage(b,0,0,W,H)}
 function poBg(x,W,H,cov){
-  const B=PO.bg,ph=PO.photo;let m=B.mode;
+  const B=PO.bg,ph=PO.bgp,LB=PO.LB;let m=B.mode;
   if(m==='asli'&&!ph)m='gradien';
   const first=cov[0]||[60,70,110],last=cov[cov.length-1]||first;
-  if(m==='asli'){poCoverDraw(x,ph,W,H);if(PO.L.s!==1||PO.L.rot||PO.L.flip||PO.L.x!==.5||PO.L.y!==.5){poSoften(x,W,H,30)}poLayer(x,ph,W,H);poSoften(x,W,H,B.blur)}
+  if(m==='asli'){poCoverDraw(x,ph,W,H);if(LB.s!==1||LB.rot||LB.flip||LB.x!==.5||LB.y!==.5){poSoften(x,W,H,30)}poLayer(x,ph,W,H,LB);poSoften(x,W,H,B.blur)}
   else if(m==='sampul'){const im=PO.cards.find(c=>c.img);if(im)poCoverDraw(x,im.img,W,H);else{x.fillStyle='#223';x.fillRect(0,0,W,H)}poSoften(x,W,H,55+B.blur*.4)}
   else if(m==='gradien'){const g=x.createLinearGradient(0,0,W*.3,H);g.addColorStop(0,`rgb(${first[0]*.9|0},${first[1]*.9|0},${first[2]*.9|0})`);g.addColorStop(1,`rgb(${last[0]*.3|0},${last[1]*.3|0},${last[2]*.38|0})`);x.fillStyle=g;x.fillRect(0,0,W,H)}
   else{x.fillStyle=B.solid;x.fillRect(0,0,W,H)}
@@ -1529,24 +1576,23 @@ async function poAutoCut(){
     const src=PO.photo,mc=await poMask(src);if(tok!==PO.tok)return;
     const o=document.createElement('canvas');o.width=src.width;o.height=src.height;const x=o.getContext('2d');
     x.drawImage(src,0,0);x.globalCompositeOperation='destination-in';x.imageSmoothingEnabled=true;x.imageSmoothingQuality='high';x.drawImage(mc,0,0,o.width,o.height);
-    PO.cut=o;PO.cards.forEach(c=>c.front=false);if(PO.bg.mode==='asli')PO.bg.mode='sampul';toast('Latar dihapus ✓ — kartu sekarang di belakang fotomu');
-  }catch(e){console.warn(e);if(tok===PO.tok)toast('Gagal menghapus latar otomatis. Foto dipakai sebagai latar.')}
+    PO.cut=o;PO.cards.forEach(c=>c.front=false);toast('Latar dihapus ✓ — kartu sekarang di belakang fotomu');
+  }catch(e){console.warn(e);if(tok===PO.tok)toast('Gagal menghapus latar otomatis. Cek koneksi lalu ketuk "Hapus latar".')}
   finally{if(tok===PO.tok){PO.busy=false;poBusy();poPaint();poPanel()}}
 }
 function poCancelCut(){PO.tok++;PO.busy=false;poBusy();poPanel()}
 function poBusy(){const e=$('#pbusy');if(e)e.innerHTML=PO.busy?`<span class="pbz">Memotong latar… <button onclick="poCancelCut()">Batal</button></span>`:''}
-async function poPhoto(file){
+async function poPhoto(file,slot){
   if(!file)return;
   try{
     const u=URL.createObjectURL(file),im=await poLoad(u,false),sc=Math.min(1,1400/Math.max(im.width,im.height)),c=document.createElement('canvas');
     c.width=Math.round(im.width*sc);c.height=Math.round(im.height*sc);c.getContext('2d').drawImage(im,0,0,c.width,c.height);URL.revokeObjectURL(u);
-    PO.L={s:1,x:.5,y:.5,rot:0,flip:false};PO.tok++;PO.busy=false;
-    if(poHasAlpha(c)){PO.cut=c;PO.photo=null;PO.cards.forEach(k=>k.front=false);if(PO.bg.mode==='asli')PO.bg.mode='sampul';toast('Foto tanpa latar dipakai ✓')}
-    else{PO.photo=c;PO.cut=null;PO.cards.forEach(k=>k.front=true);PO.bg.mode='asli';poPaint();poPanel();poAutoCut();return}
-    poPaint();poPanel();
+    if(slot==='bg'){PO.bgp=c;PO.LB={s:1,x:.5,y:.5,rot:0,flip:false};PO.bg.mode='asli';PO.fl='bg';toast('Foto latar dipakai ✓');poPaint();poPanel();return}
+    PO.L={s:1,x:.5,y:.5,rot:0,flip:false};PO.tok++;PO.busy=false;PO.fl='fg';
+    if(poHasAlpha(c)){PO.cut=c;PO.photo=null;PO.cards.forEach(k=>k.front=false);toast('Foto tanpa latar dipakai ✓');poPaint();poPanel()}
+    else{PO.photo=c;PO.cut=null;poPaint();poPanel();poAutoCut()}
   }catch(e){toast('Gagal membuka foto')}
 }
-
 /* ---- pilih lagu dari playlist ---- */
 const PO_MAX=5;
 function poOpen(tracks,name){
@@ -1569,7 +1615,7 @@ function poTog(k){const i=PO.pick.indexOf(k);if(i>=0)PO.pick.splice(i,1);else{if
 function poGo(){
   const trs=PO.pick.map(k=>TR[k]).filter(Boolean);if(!trs.length)return toast('Pilih minimal 1 lagu');
   if(!poLogo)poLoad('icon-192.png',false).then(i=>{poLogo=i;poPaint()}).catch(()=>{});
-  PO.tracks=trs;PO.photo=null;PO.cut=null;PO.busy=false;PO.sel=0;PO.tab='foto';PO.seed=1;PO.big=false;PO.lay='orbit';PO.L={s:1,x:.5,y:.5,rot:0,flip:false};
+  PO.tracks=trs;PO.photo=null;PO.cut=null;PO.bgp=null;PO.fl='fg';PO.LB={s:1,x:.5,y:.5,rot:0,flip:false};PO.busy=false;PO.sel=0;PO.tab='foto';PO.seed=1;PO.big=false;PO.lay='orbit';PO.L={s:1,x:.5,y:.5,rot:0,flip:false};
   PO.cards=trs.map((t,i)=>({track:t,img:null,front:true,min:25+((i*37)%55)}));
   PO.bg.mode='sampul';poRelayout();
   PO.cards.forEach(c=>poCover(c.track).then(im=>{c.img=im;poPaint()}));
@@ -1585,7 +1631,7 @@ function poEditUI(){
   <div class="pstage"><canvas id="pcv"></canvas><div id="pbusy"></div></div>
   <div class="prat"><button id="r1" onclick="poRatio('9:16')">▯ 9:16 TikTok</button><button id="r2" onclick="poRatio('16:9')">▭ 16:9 YouTube</button><button onclick="poRandom()">⤮ Acak desain</button></div>
   <div class="ptb" id="ptb"></div><div id="ppn"></div>
-  <input type="file" id="pfx" accept="image/*" hidden onchange="poPhoto(this.files[0]);this.value=''">`;
+  <input type="file" id="pfx" accept="image/*" hidden onchange="poPhoto(this.files[0],'fg');this.value=''"><input type="file" id="pfb" accept="image/*" hidden onchange="poPhoto(this.files[0],'bg');this.value=''">`;
   const cv=$('#pcv');cv.onpointerdown=poTap;
   poTabs();poPanel();poPaint();poBusy();
 }
@@ -1605,7 +1651,7 @@ const poGet=(o,p)=>p.split('.').reduce((a,k)=>a[k],o);
 function poV(path,v,el){
   const [a,k]=path.split('.');
   if(a==='c')PO.cards[PO.sel][k]=(k==='s')?v/100:(k==='x'||k==='y')?v/100:v;
-  else if(a==='L')PO.L[k]=(k==='s')?v/100:(k==='x'||k==='y')?.5+v/200:v;
+  else if(a==='L'||a==='LB')PO[a][k]=(k==='s')?v/100:(k==='x'||k==='y')?.5+v/200:v;
   else PO[a][k]=v;
   if(el){const b=el.parentNode.querySelector('b');if(b)b.textContent=v+(el.dataset.u||'')}
   poPaint();
@@ -1615,10 +1661,15 @@ const chp=(items,cur,fn)=>`<div class="pch">${items.map(([k,l])=>`<button class=
 function poPanel(){
   const el=$('#ppn');if(!el)return;const t=PO.tab,L=PO.L,c=PO.cards[PO.sel]||{};let h='';
   if(t==='foto'){
-    h=`<div class="pch"><button class="${PO.photo||PO.cut?'':'on'}" onclick="$('#pfx').click()">${PO.photo||PO.cut?'Ganti foto':'Pilih foto'}</button>${PO.photo||PO.cut?`<button onclick="PO.photo=null;PO.cut=null;PO.tok++;PO.busy=false;PO.cards.forEach(k=>k.front=true);PO.bg.mode='sampul';poBusy();poPanel();poPaint()">Hapus foto</button>`:''}${PO.photo&&!PO.cut?`<button onclick="poAutoCut()">${PO.busy?'Memproses…':'Hapus latar'}</button>`:''}${PO.cut&&PO.photo?`<button onclick="PO.cut=null;PO.cards.forEach(k=>k.front=true);PO.bg.mode='asli';poPanel();poPaint()">Kembalikan latar</button>`:''}</div>`;
-    if(!PO.photo&&!PO.cut)h+=`<small class="pnote">Pilih fotomu. Latarnya akan dihapus otomatis, lalu kartu lagu berada di belakang kamu.</small>`;
-    else h+=slr('Ukuran','L.s',30,300,Math.round(L.s*100),'%')+slr('Geser kiri-kanan','L.x',-100,100,Math.round((L.x-.5)*200),'%')+slr('Geser atas-bawah','L.y',-100,100,Math.round((L.y-.5)*200),'%')+
-      `<div class="pch"><button onclick="poFill()">Isi layar</button><button onclick="poFit2()">Muat penuh</button><button onclick="PO.L.rot=(PO.L.rot+1)%4;poPaint()">⟳ Putar</button><button class="${L.flip?'on':''}" onclick="PO.L.flip=!PO.L.flip;poPaint();poPanel()">Cermin</button></div>`;
+    const fg=PO.fl!=='bg',LL=fg?'L':'LB',Lx=fg?PO.L:PO.LB,has=fg?(PO.photo||PO.cut):PO.bgp,key=fg?'':'';
+    h=chp([['fg','Foto depan'],['bg','Foto latar']],PO.fl,k=>`PO.fl='${k}';poPanel()`);
+    if(fg){
+      h+=`<small class="pnote">Foto depan: orangnya saja (latar dihapus otomatis), menimpa kartu lagu.</small><div class="pch"><button class="${has?'':'on'}" onclick="$('#pfx').click()">${has?'Ganti foto depan':'Pilih foto depan'}</button>${has?`<button onclick="PO.photo=null;PO.cut=null;PO.tok++;PO.busy=false;PO.cards.forEach(k=>k.front=true);poBusy();poPanel();poPaint()">Hapus foto</button>`:''}${PO.photo&&!PO.cut?`<button onclick="poAutoCut()">${PO.busy?'Memproses…':'Hapus latar'}</button>`:''}${PO.photo&&PO.cut?`<button onclick="poAutoCut()">Ulangi hapus latar</button>`:''}${PO.bgp&&!has?`<button onclick="PO.photo=PO.bgp;PO.L={...PO.LB};poAutoCut()">Pakai foto latar juga</button>`:''}</div>`;
+    }else{
+      h+=`<small class="pnote">Foto latar: foto lengkap dengan latarnya, berada di belakang kartu.</small><div class="pch"><button class="${has?'':'on'}" onclick="$('#pfb').click()">${has?'Ganti foto latar':'Pilih foto latar'}</button>${has?`<button onclick="PO.bgp=null;PO.bg.mode='sampul';poPanel();poPaint()">Hapus foto</button>`:''}</div>`;
+    }
+    if(has)h+=slr('Ukuran',LL+'.s',30,300,Math.round(Lx.s*100),'%')+slr('Geser kiri-kanan',LL+'.x',-100,100,Math.round((Lx.x-.5)*200),'%')+slr('Geser atas-bawah',LL+'.y',-100,100,Math.round((Lx.y-.5)*200),'%')+
+      `<div class="pch"><button onclick="poFill('${LL}')">Isi layar</button><button onclick="poFit2('${LL}')">Muat penuh</button><button onclick="PO.${LL}.rot=(PO.${LL}.rot+1)%4;poPaint()">⟳ Putar</button><button class="${Lx.flip?'on':''}" onclick="PO.${LL}.flip=!PO.${LL}.flip;poPaint();poPanel()">Cermin</button></div>`;
   }else if(t==='kartu'){
     h=`<div class="plab">Susunan</div>`+chp([['orbit','Orbit'],['tumpuk','Tumpuk'],['deret','Deret'],['kolom','Kolom'],['kolase','Kolase']],PO.lay,k=>`PO.lay='${k}';poRelayout();poPanel()`)+
     `<div class="pch"><button class="${PO.big?'on':''}" onclick="PO.big=!PO.big;poRelayout();poPanel()">Satu besar</button><button onclick="PO.seed++;poRelayout()">↻ Susun ulang</button></div>
@@ -1644,13 +1695,13 @@ function poPanel(){
   }
   const sc=el.scrollTop;el.innerHTML=h;el.scrollTop=sc;
 }
-function poFill(){PO.L.s=1;PO.L.x=PO.L.y=.5;poPaint();poPanel()}
-function poFit2(){const im=PO.cut||PO.photo;if(!im)return;const o=PO.L.rot%2,iw=o?im.height:im.width,ih=o?im.width:im.height,a=PO.W/iw,b=PO.H/ih;PO.L.s=Math.min(a,b)/Math.max(a,b);PO.L.x=PO.L.y=.5;poPaint();poPanel()}
-function poResetAll(){PO.lay='orbit';PO.big=false;PO.seed=1;PO.gs={mode:'asap',persp:50,thick:40,blur:60,clear:50};PO.bg={mode:PO.cut?'sampul':(PO.photo?'asli':'sampul'),dim:15,blur:0,vig:30,glow:35,glowc:'auto',solid:'#1b1b22'};PO.fx={look:'bersih',tone:'asli',main:30,bloom:25,spark:60};PO.L={s:1,x:.5,y:.5,rot:0,flip:false};poRelayout();poPanel();toast('Desain dikembalikan')}
+function poFill(k){const l=PO[k];l.s=1;l.x=l.y=.5;poPaint();poPanel()}
+function poFit2(k){const l=PO[k],im=k==='L'?(PO.cut||PO.photo):PO.bgp;if(!im)return;const o=l.rot%2,iw=o?im.height:im.width,ih=o?im.width:im.height,a=PO.W/iw,b=PO.H/ih;l.s=Math.min(a,b)/Math.max(a,b);l.x=l.y=.5;poPaint();poPanel()}
+function poResetAll(){PO.lay='orbit';PO.big=false;PO.seed=1;PO.gs={mode:'asap',persp:50,thick:40,blur:60,clear:50};PO.bg={mode:PO.bgp?'asli':'sampul',dim:15,blur:0,vig:30,glow:35,glowc:'auto',solid:'#1b1b22'};PO.fx={look:'bersih',tone:'asli',main:30,bloom:25,spark:60};PO.L={s:1,x:.5,y:.5,rot:0,flip:false};PO.LB={s:1,x:.5,y:.5,rot:0,flip:false};poRelayout();poPanel();toast('Desain dikembalikan')}
 function poRandom(){
   const pick=a=>a[Math.random()*a.length|0];PO.lay=pick(['orbit','tumpuk','deret','kolom','kolase']);PO.big=Math.random()<.3;PO.seed=1+Math.random()*1e4|0;
   PO.gs.mode=pick(['asap','bening','susu','gelap']);PO.gs.persp=20+Math.random()*70|0;
-  PO.bg.mode=pick(PO.photo&&!PO.cut?['asli','sampul','gradien']:['sampul','gradien']);PO.bg.glow=Math.random()*70|0;PO.bg.glowc=Math.random()<.5?'auto':pick(['#ff5f6d','#ffb347','#5ec8ff','#a78bfa','#ff7bd5']);
+  PO.bg.mode=pick(PO.bgp?['asli','sampul','gradien']:['sampul','gradien']);PO.bg.glow=Math.random()*70|0;PO.bg.glowc=Math.random()<.5?'auto':pick(['#ff5f6d','#ffb347','#5ec8ff','#a78bfa','#ff7bd5']);
   PO.fx.look=pick(['bersih','bersih','sinema','film']);PO.fx.tone=pick(['asli','hangat','dingin','neon']);
   poRelayout();poPanel();
 }
