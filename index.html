@@ -19,7 +19,7 @@
 3. Isi SB_URL / SB_KEY (anon public key) di bagian <script> bawah.
 -->
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500&family=Fjalla+One&family=DM+Sans:wght@400;500;600&family=Plus+Jakarta+Sans:wght@600;700;800&family=Playfair+Display:ital,wght@1,700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500&family=Fjalla+One&family=DM+Sans:wght@400;500;600&family=Plus+Jakarta+Sans:wght@600;700;800&family=Playfair+Display:ital,wght@1,700&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <style>
 :root{--bg:#F7F8FC;--sf:#fff;--sh:#EDF0F7;--bd:rgba(15,23,42,.09);--tx:#0f172a;--sub:#5d6b82;--ac:#1B5FC7;--onac:#fff;--acc:#D8E5FF;--gl:rgba(255,255,255,.74);--shd:rgba(15,23,42,.16);--fd:"Plus Jakarta Sans",system-ui,sans-serif}
@@ -1124,6 +1124,111 @@ async function detailV(a){
 }
 
 
+/* Ubah MP4 "fragmented" hasil MediaRecorder menjadi MP4 biasa yang punya durasi (agar WhatsApp/Galeri membaca durasi benar) */
+function mp4Fix(buf,wallSec){
+  const u=new Uint8Array(buf),dv=new DataView(buf),N=u.length;
+  const rd=(o)=>{let sz=dv.getUint32(o),t=String.fromCharCode(u[o+4],u[o+5],u[o+6],u[o+7]),h=8;if(sz===1){sz=Number(dv.getBigUint64(o+8));h=16}else if(sz===0)sz=N-o;return{o,sz,t,h,e:o+sz,b:o+h}};
+  const kids=(p)=>{const r=[];let o=p.b;while(o+8<=p.e){const k=rd(o);if(k.sz<8)break;r.push(k);o+=k.sz}return r};
+  const top=[];{let o=0;while(o+8<=N){const k=rd(o);if(k.sz<8)break;top.push(k);o+=k.sz}}
+  const ftyp=top.find(k=>k.t==='ftyp'),moov=top.find(k=>k.t==='moov');
+  if(!ftyp||!moov)throw new Error('bukan mp4');
+  const mk=kids(moov);if(mk.some(k=>k.t==='mehd')===false&&!mk.some(k=>k.t==='mvex'))throw new Error('bukan fragmented');
+  const mvhd=mk.find(k=>k.t==='mvhd');
+  const tracks=[];
+  for(const tr of mk.filter(k=>k.t==='trak')){
+    const tk=kids(tr),tkhd=tk.find(k=>k.t==='tkhd'),mdia=tk.find(k=>k.t==='mdia'),mdk=kids(mdia),mdhd=mdk.find(k=>k.t==='mdhd'),minf=mdk.find(k=>k.t==='minf'),mfk=kids(minf),stbl=mfk.find(k=>k.t==='stbl'),sk=kids(stbl),stsd=sk.find(k=>k.t==='stsd');
+    const ver=u[tkhd.b],id=dv.getUint32(tkhd.b+(ver?20:12));
+    const mts=dv.getUint32(mdhd.b+(u[mdhd.b]?20:12));
+    tracks.push({tr,tkhd,mdia,mdhd,minf,stbl,stsd,id,ts:mts,S:[],tr_def:{dur:0,size:0,flags:0}});
+  }
+  const trex=kids(mk.find(k=>k.t==='mvex')).filter(k=>k.t==='trex');
+  for(const x of trex){const t=tracks.find(t=>t.id===dv.getUint32(x.b+4));if(t)t.tr_def={dur:dv.getUint32(x.b+12),size:dv.getUint32(x.b+16),flags:dv.getUint32(x.b+20)}}
+  for(const mf of top.filter(k=>k.t==='moof')){
+    for(const traf of kids(mf).filter(k=>k.t==='traf')){
+      const tk=kids(traf),tfhd=tk.find(k=>k.t==='tfhd'),fl=dv.getUint32(tfhd.b)&0xffffff,tid=dv.getUint32(tfhd.b+4),T=tracks.find(t=>t.id===tid);if(!T)continue;
+      let p=tfhd.b+8,base=mf.o,dDur=T.tr_def.dur,dSize=T.tr_def.size,dFl=T.tr_def.flags;
+      if(fl&1){base=Number(dv.getBigUint64(p));p+=8}
+      if(fl&2)p+=4;
+      if(fl&8){dDur=dv.getUint32(p);p+=4}
+      if(fl&0x10){dSize=dv.getUint32(p);p+=4}
+      if(fl&0x20){dFl=dv.getUint32(p);p+=4}
+      let next=null;
+      for(const tr of tk.filter(k=>k.t==='trun')){
+        const ver=u[tr.b],f=dv.getUint32(tr.b)&0xffffff,n=dv.getUint32(tr.b+4);let q=tr.b+8,off;
+        if(f&1){off=base+dv.getInt32(q);q+=4}else off=next!==null?next:base;
+        let first=null;if(f&4){first=dv.getUint32(q);q+=4}
+        for(let i=0;i<n;i++){
+          let d=dDur,s=dSize,fg=dFl,c=0;
+          if(f&0x100){d=dv.getUint32(q);q+=4}
+          if(f&0x200){s=dv.getUint32(q);q+=4}
+          if(f&0x400){fg=dv.getUint32(q);q+=4}else if(i===0&&first!==null)fg=first;
+          if(f&0x800){c=ver?dv.getInt32(q):dv.getUint32(q);q+=4}
+          T.S.push({o:off,s,d,c,k:!(fg&0x10000)});off+=s;
+        }
+        next=off;
+      }
+    }
+  }
+  const be32=n=>[(n>>>24)&255,(n>>>16)&255,(n>>>8)&255,n&255];
+  const box=(t,...parts)=>{const body=[].concat(...parts.map(p=>Array.from(p)));return Uint8Array.from([...be32(8+body.length),...t.split('').map(c=>c.charCodeAt(0)),...body])};
+  const full=(t,ver,fl,...parts)=>box(t,[ver,(fl>>16)&255,(fl>>8)&255,fl&255],...parts);
+  let mvDurTs=dv.getUint32(mvhd.b+(u[mvhd.b]?20:12)),maxSec=0;
+  const mvTs=mvDurTs;
+  for(const T of tracks){
+    let sum=T.S.reduce((a,s)=>a+s.d,0);
+    if(!sum||sum/T.ts>wallSec*3+5){const n=T.S.length||1;const per=Math.round(wallSec*T.ts/n);T.S.forEach(s=>s.d=per);sum=per*n}
+    T.dur=sum;T.sec=sum/T.ts;maxSec=Math.max(maxSec,T.sec);
+  }
+  /* tabel sampel */
+  const stbls=T=>{
+    const n=T.S.length,out=[];
+    const runs=[];for(const s of T.S){const r=runs[runs.length-1];if(r&&r[1]===s.d)r[0]++;else runs.push([1,s.d])}
+    out.push(full('stts',0,0,be32(runs.length),...runs.map(r=>[...be32(r[0]),...be32(r[1])])));
+    if(T.S.some(s=>s.c)){const neg=T.S.some(s=>s.c<0),cr=[];for(const s of T.S){const r=cr[cr.length-1];if(r&&r[1]===s.c)r[0]++;else cr.push([1,s.c])}out.push(full('ctts',neg?1:0,0,be32(cr.length),...cr.map(r=>[...be32(r[0]),...be32(r[1]>>>0)])))}
+    if(!T.S.every(s=>s.k)){const ks=[];T.S.forEach((s,i)=>{if(s.k)ks.push(i+1)});out.push(full('stss',0,0,be32(ks.length),...ks.map(be32)))}
+    out.push(full('stsc',0,0,be32(1),be32(1),be32(n),be32(1)));
+    out.push(full('stsz',0,0,be32(0),be32(n),...T.S.map(s=>be32(s.s))));
+    out.push(full('stco',0,0,be32(1),be32(0)));
+    return out;
+  };
+  const patch=(o,sz,ts,dur,v1)=>0;
+  const build=(chunkOffs)=>{
+    const traks=tracks.map((T,ti)=>{
+      const parts=stbls(T);const co=parts[parts.length-1];
+      // isi offset chunk
+      const off=chunkOffs[ti]||0;co[co.length-4]=(off>>>24)&255;co[co.length-3]=(off>>>16)&255;co[co.length-2]=(off>>>8)&255;co[co.length-1]=off&255;
+      const stbl=box('stbl',u.subarray(T.stsd.o,T.stsd.e),...parts);
+      const minfKids=kids(T.minf).filter(k=>k.t!=='stbl').map(k=>u.subarray(k.o,k.e));
+      const minf=box('minf',...minfKids,stbl);
+      const mdKids=kids(T.mdia).map(k=>k.t==='minf'?minf:k.t==='mdhd'?fixDur(u.subarray(k.o,k.e),u[k.b]?24:16,T.dur,u[k.b]):u.subarray(k.o,k.e));
+      const mdia=box('mdia',...mdKids);
+      const tkKids=kids(T.tr).map(k=>k.t==='mdia'?mdia:k.t==='tkhd'?fixDur(u.subarray(k.o,k.e),u[k.b]?28:20,Math.round(T.sec*mvTs),u[k.b],true):u.subarray(k.o,k.e));
+      return box('trak',...tkKids);
+    });
+    const mvKids=mk.filter(k=>k.t!=='trak'&&k.t!=='mvex').map(k=>k.t==='mvhd'?fixDur(u.subarray(k.o,k.e),u[k.b]?24:16,Math.round(maxSec*mvTs),u[k.b],true):u.subarray(k.o,k.e));
+    return box('moov',...mvKids,...traks);
+  };
+  /* tulis durasi di kotak (offset relatif ke payload). dur 32/64 bit */
+  function fixDur(b,rel,dur,ver,isMv){
+    const c=new Uint8Array(b),d=new DataView(c.buffer),hs=8;
+    if(ver){d.setBigUint64(hs+rel,BigInt(dur))}else d.setUint32(hs+rel,dur>>>0);
+    return c;
+  }
+  let moovBytes=build([]);
+  const head=u.subarray(ftyp.o,ftyp.e);
+  const mdatStart=head.length+moovBytes.length+8;
+  const offs=[];let cur=mdatStart;for(const T of tracks){offs.push(cur);cur+=T.S.reduce((a,s)=>a+s.s,0)}
+  moovBytes=build(offs);
+  const total=head.length+moovBytes.length+8+(cur-mdatStart);
+  const out=new Uint8Array(total);let p=0;
+  out.set(head,p);p+=head.length;out.set(moovBytes,p);p+=moovBytes.length;
+  const msz=8+(cur-mdatStart);out.set(Uint8Array.from([...be32(msz),109,100,97,116]),p);p+=8;
+  for(const T of tracks)for(const s of T.S){out.set(u.subarray(s.o,s.o+s.s),p);p+=s.s}
+  return out.buffer;
+}
+
+
+async function vidFix(b,sec){if(!/mp4/.test(b.type||''))return b;try{const ab=await b.arrayBuffer();return new Blob([mp4Fix(ab,sec)],{type:b.type})}catch(e){console.warn('mp4Fix',e);return b}}
 /* ================= FEED PREVIEW (Spotify 30 dtk, ala Shorts) ================= */
 async function spApi(r,q={},ttl=300000){
   const u=new URL((API_BASE||location.origin)+'/api/spotify');u.searchParams.set('r',r);
@@ -2015,7 +2120,7 @@ async function poRec(share){
     mr.stop();await Promise.race([done,new Promise(r=>setTimeout(r,3000))]);
     const type=(mr.mimeType||mt||'video/webm').split(';')[0],ext=type.includes('mp4')?'mp4':'webm';
     if(!ch.length)throw new Error('video kosong, coba kualitas 540p');
-    const b=new Blob(ch,{type});if(PO.vid&&PO.vid.url)try{URL.revokeObjectURL(PO.vid.url)}catch{}
+    let b=new Blob(ch,{type});b=await vidFix(b,T);if(PO.vid&&PO.vid.url)try{URL.revokeObjectURL(PO.vid.url)}catch{}
     PO.vid={b,url:URL.createObjectURL(b),name:'Raly-FotoLive.'+ext,type};
     PO.rec=false;poBusy();const e=$('#pbusy');if(e)e.innerHTML='';
     modal(`<h2>Foto Live siap ✨</h2><video src="${PO.vid.url}" autoplay loop muted playsinline controls style="width:100%;max-height:48vh;border-radius:14px;background:#000"></video><div class="pch" style="margin-top:12px"><button class="on" onclick="poVidSave()">Simpan ke HP</button><button onclick="poVidShare()">Bagikan</button></div><div class="pch"><button onclick="poVidUp()">Cara lain: unggah lalu unduh</button></div><small class="pnote" id="pvst">Format ${ext.toUpperCase()} · tanpa suara. Jika "Simpan ke HP" gagal, coba "Bagikan" lalu pilih Simpan/Galeri, atau titik tiga ⋮ pada video di atas → Download, atau tombol "Cara lain".</small>`);
@@ -2331,17 +2436,17 @@ setInterval(()=>{
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&S.dauto&&isP&&!userPaused&&!POP.on)popOut(true).catch(()=>{})});
 
 /* ================= MUSIC TO VIDEO ================= */
-const MV={pv:false,linesFull:[],lyOff:0,linesBak:null,t:null,style:'kaset',start:0,dur:30,user:'',pos:'kanan',font:'fj',fl:'red',lines:[],img:null,aSrc:null,aName:'',au:null,q:960,play:true,t0:0,tp:0,raf:0,rec:false,tk:0,wasP:false};
+const MV={bt:'gelap',_di:null,_dc:null,pv:false,linesFull:[],lyOff:0,linesBak:null,t:null,style:'kaset',start:0,dur:30,user:'',pos:'kanan',font:'fj',fl:'red',lines:[],img:null,aSrc:null,aName:'',au:null,q:960,play:true,t0:0,tp:0,raf:0,rec:false,tk:0,wasP:false};
 const MVF={fj:['Fjalla One','Fjalla'],bold:['Plus Jakarta Sans','Tebal'],clean:['Outfit','Bersih'],serif:['Playfair Display','Serif']};
 const MVFL={red:['#3a0008','#b0102a','#ff4358','Merah'],pink:['#4a0f2e','#c2327a','#ff8fcf','Pink'],purple:['#1e0f4a','#6a3fd0','#c3a2ff','Ungu'],gold:['#4a2a00','#c77d0a','#ffd36b','Emas']};
 const mvF=(w,px,f)=>`${w} ${px}px "${(MVF[f||MV.font]||MVF.fj)[0]}","Fjalla One","Plus Jakarta Sans",system-ui,sans-serif`;
-const mvSize=L=>MV.style==='apple'?[Math.round(L*9/16),L]:[L,Math.round(L*9/16)];
+const MVP=new Set(['apple','spot','brat','kode']);const mvSize=L=>MVP.has(MV.style)?[Math.round(L*9/16),L]:[L,Math.round(L*9/16)];
 function mvPick(){
   const seen=new Set(),all=[];[cur,...likes,...recent].forEach(t=>{if(t&&(t.videoId||t.audioUrl)&&!seen.has(tk(t))){seen.add(tk(t));all.push(t)}});
   if(!all.length)return toast('Putar atau sukai lagu dulu');
   modal(`<h2>Pilih lagu</h2><div style="max-height:60vh;overflow:auto">${all.slice(0,40).map(t=>{const k=reg(t);return `<div class="row" onclick="mvSet('${k}')"><div class="th">${IMG(thumbOf(t))}</div><div class="i"><b>${esc(t.title)}</b><small>${esc(t.artist)}</small></div></div>`}).join('')}</div>`);
 }
-async function mvSet(k){
+async function mvSet(k){mvFonts();
   const t=TR[k];if(!t)return;closeM();MV.t=t;MV.lines=[];MV.linesFull=[];MV.lyOff=0;MV.img=null;MV.tk++;const tkn=MV.tk;
   MV.start=0;MV.tp=0;const tot=t.duration||210;MV.dur=Math.min(MV.dur,Math.max(10,Math.floor(tot)));
   MV.aSrc=t.audioUrl?{url:t.audioUrl,blob:false}:null;MV.aName=t.audioUrl?'Audio lagu':'';MV.pv=!!t.preview;if(t.preview)MV.aName='Preview Spotify 30 dtk';
@@ -2357,16 +2462,17 @@ function mvEdit(keep){
   const o=$('#mvo');if(!o||!MV.t)return;const t=MV.t,tot=Math.floor(mvTot()),max=Math.max(0,tot-MV.dur);
   if(MV.start>max)MV.start=max;
   const chips=(items,cur,fn)=>`<div class="pch">${items.map(([k,l])=>`<button class="${cur===k?'on':''}" onclick="${fn(k)}">${l}</button>`).join('')}</div>`;
-  const ratio=MV.style==='apple'?'9:16':'16:9';
+  const ratio=MVP.has(MV.style)?'9:16':'16:9';
   o.innerHTML=`<div class="mh"><button class="ib" onclick="mvClose()" aria-label="Kembali">${ic('back')}</button><div><h1>Music to Video</h1><small>Ekspor klip lirik ${ratio} langsung ke Galeri</small></div></div>
   <div class="mvp"><canvas id="mvc"></canvas><span class="pb" id="mvb">0:00 / 0:${String(MV.dur).padStart(2,'0')}</span></div>
   <div class="mvc"><button id="mvpp" onclick="mvToggle()" aria-label="Putar/Jeda">${ic(MV.play?'pause':'play',22)}</button><small id="mvt1">0:00</small><input type="range" id="mvs" min="0" max="1000" value="0" oninput="mvScrub(this.value)"><small id="mvt2">0:${String(MV.dur).padStart(2,'0')}</small></div>
   <div class="mvk"><div class="ps"><span class="rb">${ic('disc',20)}</span><div><b>${MV.play?'Sedang memutar pratinjau':'Pratinjau dijeda'}</b><small>Bagian ${fmt(MV.start)} – ${fmt(MV.start+MV.dur)} (${MV.dur} detik)</small></div></div></div>
   <div class="mvk"><div class="sg2"><img src="${esc(thumbOf(t)||DEF)}" alt=""><div><b>${esc(t.title)}</b><small>${esc(t.artist)} • ${MV.lines.length?'Lirik sinkron':'Tanpa lirik sinkron'}</small></div><button class="gb" onclick="mvPick()">Ganti</button></div></div>
-  <div class="mvk"><h4>Gaya video</h4>${chips([['kaset','Kaset'],['apple','Apple Playing'],['bunga','Bunga']],MV.style,k=>`MV.style='${k}';mvEdit()`)}</div>
+  <div class="mvk"><h4>Gaya video</h4>${chips([['kaset','Kaset'],['apple','Apple Playing'],['bunga','Bunga'],['dahlia','Dahlia'],['spot','Lirik Spotify'],['brat','Kata per kata'],['kode','Kode']],MV.style,k=>`MV.style='${k}';MV.tp=0;mvEdit()`)}</div>
   <div class="mvk"><h4>Suara</h4><div class="ps"><div style="flex:1"><b>${MV.aSrc?'✓ '+esc(MV.aName):'Tanpa suara'}</b><small>${MV.aSrc?'Suara ikut terekam ke video.'+(MV.pv?' Preview hanya 30 detik. Lirik tetap dari Raly.':''):'Lagu YouTube tidak bisa direkam suaranya oleh browser. Pakai preview Spotify 30 detik atau pilih file audio dari HP.'}</small></div><button class="gb" onclick="$('#mva').click()">${MV.aSrc?'Ganti':'Pilih audio'}</button></div>${!MV.pv&&!MV.aSrc&&MV.t.videoId?`<button class="big" style="margin-top:12px" onclick="mvSp()">Pakai preview Spotify (30 dtk)</button>`:''}${MV.pv&&MV.t.videoId?`<button class="gb" style="margin-top:12px" onclick="mvSpOff()">Lepas preview (tanpa suara, lirik penuh)</button>`:''}${mvLyUi()}<input type="file" id="mva" accept="audio/*,video/*" hidden onchange="mvAud(this.files[0]);this.value=''"></div>
   <div class="mvk"><h4>Username (opsional)</h4><div class="inp"><span>${ic('user',20)}</span><input id="mvu" value="${esc(MV.user)}" placeholder="username" maxlength="24" oninput="MV.user=this.value"><button onclick="MV.user='';$('#mvu').value=''" aria-label="Hapus">✕</button></div></div>
-  ${MV.style!=='apple'?`<div class="mvk"><h4>Posisi teks & elemen</h4>${chips([['kanan','Teks Kanan'],['kiri','Teks Kiri']],MV.pos,k=>`MV.pos='${k}';mvEdit()`)}</div>`:''}
+  ${['kaset','bunga','dahlia'].includes(MV.style)?`<div class="mvk"><h4>Posisi teks & elemen</h4>${chips([['kanan','Teks Kanan'],['kiri','Teks Kiri']],MV.pos,k=>`MV.pos='${k}';mvEdit()`)}</div>`:''}
+  ${MV.style==='brat'?`<div class="mvk"><h4>Tema</h4>${chips([['gelap','Gelap krem'],['hijau','Hijau brat']],MV.bt,k=>`MV.bt='${k}';mvEdit()`)}</div>`:''}
   ${MV.style==='bunga'?`<div class="mvk"><h4>Warna bunga</h4>${chips(Object.entries(MVFL).map(([k,v])=>[k,v[3]]),MV.fl,k=>`MV.fl='${k}';mvEdit()`)}</div>`:''}
   <div class="mvk"><h4>Font lirik video</h4>${chips(Object.entries(MVF).map(([k,v])=>[k,v[1]]),MV.font,k=>`MV.font='${k}';mvEdit()`)}</div>
   <div class="mvk"><h4>Bagian lagu</h4><input type="range" min="0" max="${max}" value="${MV.start}" oninput="MV.start=+this.value;MV.tp=0;mvAudSeek();$('#mvst').textContent=fmt(MV.start)+' – '+fmt(MV.start+MV.dur)"><div class="sr"><span>Mulai</span><span id="mvst">${fmt(MV.start)} – ${fmt(MV.start+MV.dur)}</span></div>
@@ -2402,23 +2508,28 @@ function mvDisc(x,cx,cy,R,rot,img){
   x.save();x.translate(cx,cy);x.beginPath();x.arc(0,0,R,0,7);x.clip();const g=x.createLinearGradient(-R,-R,R,R);g.addColorStop(0,'rgba(255,255,255,.22)');g.addColorStop(.45,'rgba(255,255,255,0)');g.addColorStop(.55,'rgba(255,255,255,0)');g.addColorStop(1,'rgba(255,255,255,.12)');x.fillStyle=g;x.fillRect(-R,-R,2*R,2*R);x.restore();
   x.strokeStyle='rgba(255,255,255,.3)';x.lineWidth=R*.012;x.beginPath();x.arc(cx,cy,R,0,7);x.stroke();x.fillStyle='#000';x.beginPath();x.arc(cx,cy,R*.13,0,7);x.fill();x.beginPath();x.arc(cx,cy,R*.13,0,7);x.stroke();
 }
+const DAH=[['#2b46e0','#dfe8ff'],['#3a55ee','#f0f3ff'],['#6a5bef','#ffeadf'],['#a456e6','#ffd5b6'],['#e2539c','#ffc682'],['#ff7a45','#ffe0aa'],['#8a3fd6','#ffa557']];
 function mvFlower(x,cx,cy,R,rot,pal){
-  const P=MVFL[pal]||MVFL.red;x.save();x.translate(cx,cy);x.rotate(rot);
+  const P=MVFL[pal]||MVFL.red,dah=pal==='dahlia';x.save();x.translate(cx,cy);x.rotate(rot);
   const rings=7;for(let k=0;k<rings;k++){
     const rr=R*(1-k*.115),n=15-k,len=R*(.34-k*.012),wd=R*(.2-k*.008),off=k*Math.PI/n;
     for(let i=0;i<n;i++){x.save();x.rotate(i*2*Math.PI/n+off);x.translate(0,-rr+len*.55);
-      const g=x.createLinearGradient(0,len*.6,0,-len);g.addColorStop(0,P[0]);g.addColorStop(.5,P[1]);g.addColorStop(1,P[2]);x.fillStyle=g;
+      const g=x.createLinearGradient(0,len*.6,0,-len);if(dah){const D=DAH[k]||DAH[6];g.addColorStop(0,D[0]);g.addColorStop(.62,D[0]);g.addColorStop(1,D[1])}else{g.addColorStop(0,P[0]);g.addColorStop(.5,P[1]);g.addColorStop(1,P[2])}x.fillStyle=g;
       x.beginPath();x.moveTo(0,len*.6);x.bezierCurveTo(wd,len*.2,wd*.9,-len*.6,0,-len);x.bezierCurveTo(-wd*.9,-len*.6,-wd,len*.2,0,len*.6);x.fill();
       x.strokeStyle='rgba(0,0,0,.28)';x.lineWidth=Math.max(1,R*.006);x.stroke();
       x.strokeStyle='rgba(255,255,255,.16)';x.beginPath();x.moveTo(0,len*.4);x.lineTo(0,-len*.7);x.stroke();x.restore()}
   }
-  const g=x.createRadialGradient(0,0,0,0,0,R*.16);g.addColorStop(0,P[2]);g.addColorStop(1,P[0]);x.fillStyle=g;x.beginPath();x.arc(0,0,R*.14,0,7);x.fill();x.restore();
+  const g=x.createRadialGradient(0,0,0,0,0,R*.16);if(dah){g.addColorStop(0,'#ffb04a');g.addColorStop(1,'#6a2fc0')}else{g.addColorStop(0,P[2]);g.addColorStop(1,P[0])}x.fillStyle=g;x.beginPath();x.arc(0,0,R*.14,0,7);x.fill();x.restore();
 }
 function mvCheck(x,cx,cy,r){x.fillStyle='#3b9cf0';x.beginPath();x.arc(cx,cy,r,0,7);x.fill();x.strokeStyle='#fff';x.lineWidth=r*.28;x.lineCap='round';x.lineJoin='round';x.beginPath();x.moveTo(cx-r*.45,cy);x.lineTo(cx-r*.1,cy+r*.36);x.lineTo(cx+r*.5,cy-r*.34);x.stroke()}
 function mvRender(x,W,H,t){
   const T=MV.t;if(!T)return;const ts=MV.start+t,tot=mvTot();
   x.fillStyle='#000';x.fillRect(0,0,W,H);
   if(MV.style==='apple')return mvApple(x,W,H,t,ts,tot);
+  if(MV.style==='dahlia')return mvDahlia(x,W,H,t,ts);
+  if(MV.style==='spot')return mvSpot(x,W,H,t,ts,tot);
+  if(MV.style==='brat')return mvBrat(x,W,H,t,ts);
+  if(MV.style==='kode')return mvKode(x,W,H,t,ts);
   mvStars(x,W,H,t);
   const R=H*.36,right=MV.pos==='kanan',dcx=right?W*.28:W*.72,cy=H*.5,tx=right?W*.53:W*.06,tw=W*.41,rot=t*.45;
   if(MV.style==='bunga')mvFlower(x,dcx,cy,R*1.02,rot,MV.fl);else mvDisc(x,dcx,cy,R,rot,MV.img);
@@ -2468,6 +2579,139 @@ function mvApple(x,W,H,t,ts,tot){
   x.textAlign='center';if(ly){x.fillStyle='rgba(255,255,255,.85)';x.font=mvF('400',W*.05);x.fillText(poFit(x,ly,W*.9),W/2,cy+ch+cw*.17)}
   x.fillStyle='rgba(255,255,255,.5)';x.font=`500 ${W*.036}px "DM Sans",sans-serif`;x.fillText(MV.user?'@'+MV.user.replace(/^@/,''):'Raly Music',W/2,cy+ch+cw*.28);x.textAlign='left';
 }
+
+/* ================= STYLE BARU: Dahlia, Lirik Spotify, Kata per kata, Kode ================= */
+function mvFonts(){try{['500 20px Outfit','700 20px "Plus Jakarta Sans"','800 20px "Plus Jakarta Sans"','500 20px "DM Sans"','500 20px "JetBrains Mono"','700 20px "JetBrains Mono"','italic 700 20px "Playfair Display"','400 20px "Fjalla One"'].forEach(f=>document.fonts.load(f))}catch{}}
+function mvDom(){
+  if(!MV.img)return [96,26,30];if(MV._di===MV.img&&MV._dc)return MV._dc;
+  let r=[96,26,30];try{const c=document.createElement('canvas');c.width=c.height=8;const g=c.getContext('2d');g.drawImage(MV.img,0,0,8,8);const d=g.getImageData(0,0,8,8).data;let a=0,b=0,e=0,n=0;for(let i=0;i<d.length;i+=4){const mx=Math.max(d[i],d[i+1],d[i+2]),mn=Math.min(d[i],d[i+1],d[i+2]),w=1+(mx-mn)/48;a+=d[i]*w;b+=d[i+1]*w;e+=d[i+2]*w;n+=w}r=[a/n,b/n,e/n]}catch{}
+  MV._di=MV.img;MV._dc=r;return r;
+}
+const mvRgb=(c,k,a)=>`rgba(${Math.round(Math.min(255,c[0]*k))},${Math.round(Math.min(255,c[1]*k))},${Math.round(Math.min(255,c[2]*k))},${a==null?1:a})`;
+function mvKara(x,ll,tx,y,lh,p,dim,bri){
+  const tot=ll.reduce((a,l)=>a+l.length,0)||1;let acc=0;
+  ll.forEach((l,j)=>{const f=Math.max(0,Math.min(1,(p*tot-acc)/Math.max(1,l.length)));acc+=l.length;const w=x.measureText(l).width,yy=y+j*lh;
+    x.fillStyle=dim;x.fillText(l,tx,yy);
+    if(f>0){x.save();x.beginPath();x.rect(tx-6,yy-lh*.95,w*f+6,lh*1.3);x.clip();x.fillStyle=bri;x.fillText(l,tx,yy);x.restore()}});
+}
+function mvMeteors(x,W,H,t){
+  for(let i=0;i<3;i++){const per=2.8+i*1.15,ph=((t+i*1.4)%per)/per;if(ph>.3)continue;const k=ph/.3,hx=W*(.95-.27*i)-k*W*.24,hy=H*(.02+.13*i)+k*H*.4,L=H*.2,tx=hx+L*.5,ty=hy-L*.86;
+    const g=x.createLinearGradient(hx,hy,tx,ty);g.addColorStop(0,`rgba(255,255,255,${.9*Math.sin(k*Math.PI)})`);g.addColorStop(1,'rgba(255,255,255,0)');x.strokeStyle=g;x.lineWidth=Math.max(1.5,H*.003);x.lineCap='round';x.beginPath();x.moveTo(hx,hy);x.lineTo(tx,ty);x.stroke()}
+}
+/* --- 1. Dahlia warna-warni (16:9) --- */
+function mvDahlia(x,W,H,t,ts){
+  const T=MV.t;mvStars(x,W,H,t);mvMeteors(x,W,H,t);
+  const R=H*.385,cx=W*.255,cy=H*.5,br=1+.014*Math.sin(t*2.1);
+  x.save();x.translate(cx,cy);x.scale(br,br);x.translate(-cx,-cy);mvFlower(x,cx,cy,R,t*.1,'dahlia');x.restore();
+  const tx=W*.54,tw=W*.41;x.textBaseline='alphabetic';x.textAlign='left';
+  x.fillStyle='#fff';x.font=`500 ${H*.062}px Outfit,"DM Sans",system-ui,sans-serif`;let y=H*.37;const ttl=poFit(x,T.title||'',tw);x.fillText(ttl,tx,y);
+  y+=H*.075;x.font=`400 ${H*.044}px Outfit,"DM Sans",system-ui,sans-serif`;x.fillStyle='rgba(255,255,255,.62)';const an=poFit(x,T.artist||'',tw-H*.07);x.fillText(an,tx,y);mvCheck(x,tx+x.measureText(an).width+H*.032,y-H*.015,H*.016);
+  y+=H*.115;
+  if(MV.lines.length){
+    const i=lyActive(MV.lines,ts),cl=i>=0?MV.lines[i]:null;
+    if(cl){const nx=MV.lines[i+1],span=Math.max(1,(nx?nx.timeSec:cl.timeSec+4)-cl.timeSec),p=Math.min(1,(ts-cl.timeSec)/(span*.85)),age=Math.min(1,(ts-cl.timeSec)/.35),e=1-Math.pow(1-age,3);
+      x.font=`500 ${H*.074}px Outfit,"DM Sans",system-ui,sans-serif`;const ll=mvWrap(x,cl.text,tw,3);mvKara(x,ll,tx,y+(1-e)*H*.025,H*.086,p,'rgba(255,255,255,.3)',`rgba(255,255,255,${.55+.45*e})`)}
+  }else{x.font=`400 ${H*.05}px Outfit,sans-serif`;x.fillStyle='rgba(255,255,255,.4)';x.fillText('♪',tx,y+H*.05)}
+  x.font=`500 ${H*.036}px Outfit,"DM Sans",sans-serif`;x.fillStyle='rgba(255,255,255,.7)';x.fillText(MV.user?MV.user.replace(/^@/,''):'Raly Music',tx,H*.93);
+}
+/* --- 2. Lirik Spotify (9:16) --- */
+function mvSpot(x,W,H,t,ts,tot){
+  const T=MV.t,c=mvDom();
+  let g=x.createLinearGradient(0,0,0,H);g.addColorStop(0,mvRgb(c,.62));g.addColorStop(.55,mvRgb(c,.3));g.addColorStop(1,mvRgb(c,.1));x.fillStyle=g;x.fillRect(0,0,W,H);
+  g=x.createRadialGradient(W*.2,H*.1,0,W*.2,H*.1,W*.9);g.addColorStop(0,mvRgb(c,1,.22));g.addColorStop(1,mvRgb(c,1,0));x.fillStyle=g;x.fillRect(0,0,W,H);
+  const px=W*.07,cs=W*.2,fl=Math.sin(t*.9)*H*.004;x.save();x.translate(0,fl);
+  x.save();rrect(x,px,H*.06,cs,cs,cs*.08);x.clip();if(MV.img)x.drawImage(MV.img,px,H*.06,cs,cs);else{x.fillStyle=mvRgb(c,1.3);x.fillRect(px,H*.06,cs,cs)}x.restore();
+  x.textBaseline='alphabetic';x.textAlign='left';const hx=px+cs+W*.04,hw=W-hx-px;
+  x.fillStyle='#fff';x.font=`800 ${W*.052}px "Plus Jakarta Sans",system-ui,sans-serif`;const tl=mvWrap(x,T.title,hw,2);let y=H*.06+cs*(tl.length>1?.36:.5);tl.forEach(l=>{x.fillText(l,hx,y);y+=W*.062});
+  x.font=`600 ${W*.047}px "Plus Jakarta Sans",system-ui,sans-serif`;x.fillStyle='rgba(255,255,255,.72)';x.fillText(poFit(x,T.artist||'',hw),hx,y+W*.004);x.restore();
+  // lirik
+  const fs=W*.088,lh=fs*1.2,gap=lh*.6,mw=W*.86;x.font=`800 ${fs}px "Plus Jakarta Sans",system-ui,sans-serif`;
+  if(MV.lines.length){
+    const i=lyActive(MV.lines,ts),from=Math.max(0,i-2),to=Math.min(MV.lines.length-1,Math.max(i,0)+4),blk={};
+    for(let j=from;j<=to;j++){const ll=mvWrap(x,MV.lines[j].text,mw,4);blk[j]={ll,h:ll.length*lh}}
+    const ref=Math.max(i,0),yc=H*.4,Y={};Y[ref]=yc;for(let j=ref+1;j<=to;j++)Y[j]=Y[j-1]+blk[j-1].h+gap;for(let j=ref-1;j>=from;j--)Y[j]=Y[j+1]-blk[j].h-gap;
+    let sh=0;if(i>=1&&blk[i-1]){const a=Math.min(1,(ts-MV.lines[i].timeSec)/.45),e=1-Math.pow(1-a,3);sh=(1-e)*(blk[i-1].h+gap)}
+    x.save();x.beginPath();x.rect(0,H*.215,W,H*.67);x.clip();
+    for(let j=from;j<=to;j++){const yy=Y[j]+sh+lh*.82;if(yy<-lh||yy>H+lh)continue;
+      if(j===i){const nx=MV.lines[i+1],span=Math.max(1,(nx?nx.timeSec:MV.lines[i].timeSec+4)-MV.lines[i].timeSec),p=Math.min(1,(ts-MV.lines[i].timeSec)/(span*.85));mvKara(x,blk[j].ll,px,yy,lh,p,'rgba(255,255,255,.55)','#fff')}
+      else{x.fillStyle=`rgba(255,255,255,${j===i+1?.4:j<i?.3:.24})`;blk[j].ll.forEach((l,n)=>x.fillText(l,px,yy+n*lh))}}
+    x.restore();
+  }else{x.fillStyle='rgba(255,255,255,.5)';x.fillText('♪',px,H*.4)}
+  // bawah
+  const by=H*.91;x.fillStyle='rgba(255,255,255,.22)';rrect(x,px,by,W-px*2,H*.006,H*.003);x.fill();x.fillStyle='#fff';rrect(x,px,by,Math.max(H*.006,(W-px*2)*Math.min(1,ts/Math.max(1,tot))),H*.006,H*.003);x.fill();
+  x.textAlign='center';x.fillStyle='rgba(255,255,255,.62)';x.font=`italic 700 ${W*.046}px "Playfair Display",Georgia,serif`;x.fillText(MV.user?MV.user.replace(/^@/,''):'Raly Music',W/2,H*.95);x.textAlign='left';
+}
+/* --- 3. Kata per kata (Brat) 9:16 --- */
+function mvBrat(x,W,H,t,ts){
+  const T=MV.t,hj=MV.bt==='hijau',bg=hj?'#8ace00':'#151515',fg=hj?'#050505':'#efe8d2';
+  x.fillStyle=bg;x.fillRect(0,0,W,H);
+  if(!hj){const g=x.createRadialGradient(W*.5,H*.45,0,W*.5,H*.45,W*.9);g.addColorStop(0,'rgba(255,255,255,.05)');g.addColorStop(1,'rgba(0,0,0,0)');x.fillStyle=g;x.fillRect(0,0,W,H)}
+  x.textBaseline='alphabetic';x.textAlign='left';const i=MV.lines.length?lyActive(MV.lines,ts):-1,pxl=W*.08,bw=W*.84;
+  if(i>=0){
+    const cl=MV.lines[i],nx=MV.lines[i+1],words=String(cl.text).toLowerCase().split(/\s+/).filter(Boolean),span=Math.max(.8,(nx?nx.timeSec:cl.timeSec+4)-cl.timeSec),
+      dur=Math.max(.7,Math.min(span*.9,words.length*.55)),k=Math.min(words.length,Math.floor(Math.max(0,ts-cl.timeSec)/dur*words.length)+1),wt=Math.max(0,ts-cl.timeSec)/dur*words.length-(k-1);
+    let fs=W*.2,L,lh;const font=s=>`500 ${s}px "Plus Jakarta Sans","DM Sans",Arial,sans-serif`;
+    for(;fs>W*.07;fs-=W*.008){x.font=font(fs);L=[];let cur=[];for(const w of words){const n=cur.concat(w).join(' ');if(x.measureText(n).width>bw&&cur.length){L.push(cur);cur=[w]}else cur.push(w)}if(cur.length)L.push(cur);lh=fs*1.08;if(L.length*lh<=H*.52)break}
+    x.font=font(fs);const top=H*.5-L.length*lh/2+fs*.8;let wi=0;
+    if(hj){x.shadowColor=fg;x.shadowBlur=W*.012}
+    L.forEach((ln,r)=>{let cx=pxl;ln.forEach(w=>{if(wi<k){const pop=wi===k-1?Math.min(1,wt*3+.35):1,e=1-Math.pow(1-pop,3);x.save();x.globalAlpha=.4+.6*e;const wd=x.measureText(w).width;x.translate(cx+wd/2,top+r*lh-fs*.3);x.scale(.86+.14*e,.86+.14*e);x.translate(-wd/2,fs*.3);x.fillStyle=fg;x.fillText(w,0,0);x.restore()}cx+=x.measureText(w+' ').width;wi++})});
+    x.shadowBlur=0;
+  }else{x.fillStyle=fg;x.globalAlpha=.5;x.font=`500 ${W*.16}px "Plus Jakarta Sans",Arial,sans-serif`;x.fillText(MV.lines.length?'♪':String(T.title||'').toLowerCase().slice(0,14),pxl,H*.5);x.globalAlpha=1}
+  x.fillStyle=fg;x.globalAlpha=.7;x.font=`600 ${W*.04}px "DM Sans",sans-serif`;x.fillText(poFit(x,String(T.title||'').toLowerCase()+' — '+String(T.artist||'').toLowerCase(),bw),pxl,H*.91);x.globalAlpha=.45;x.font=`500 ${W*.034}px "DM Sans",sans-serif`;x.fillText(MV.user?'@'+MV.user.replace(/^@/,''):'raly music',pxl,H*.945);x.globalAlpha=1;
+}
+/* --- 4. Kode ala VS Code 9:16 --- */
+const KCOL={kw:'#ff7ab2',fn:'#ffd866',str:'#ff9e64',id:'#7dcfff',pn:'#e6e9ef'};
+function mvCamel(s){const w=String(s||'').replace(/\(.*?\)|\[.*?\]/g,'').match(/[A-Za-z0-9]+/g)||['lagu'];const r=w.slice(0,4).map((a,i)=>i?a[0].toUpperCase()+a.slice(1).toLowerCase():a.toLowerCase()).join('');return /^\d/.test(r)?'_'+r:r}
+function mvKodeLine(j,text,maxC){
+  const w=String(text).replace(/["\\]/g,'').trim().split(/\s+/).filter(Boolean),idn=a=>(a||'x').toLowerCase().replace(/[^a-z0-9]/g,'')||'x',a=idn(w[0]),b=idn(w[1]||w[0]),c=w.slice(2).join(' ')||w.slice(0,2).join(' ');
+  const P=[`  const ${a} = ${b}("`,`  ${a}.${b}("`,`  if (${a}) ${b}("`,`  await ${a}(${b}, "`,`  emit(${a}, "`][j%5],S=j%5===1||j%5===0||j%5===2||j%5===3||j%5===4?'");':'");';let cc=c;const room=(maxC||99)-P.length-S.length;if(cc.length>room)cc=cc.slice(0,Math.max(3,room-1)).trimEnd()+'…';return P+cc+S;
+}
+function mvKodeDraw(x,s,px,py,cw,upto){
+  const re=/("[^"]*"?)|\b(const|async|function|await|if|while|return)\b|([A-Za-z_]\w*)(?=\()|([A-Za-z_]\w*)|(\s+)|(.)/g;let m,pos=0;
+  while(pos<upto&&(m=re.exec(s))){const tk=m[0],col=m[1]?KCOL.str:m[2]?KCOL.kw:m[3]?KCOL.fn:m[4]?KCOL.id:KCOL.pn;x.fillStyle=col;x.fillText(tk.slice(0,upto-pos),px+pos*cw,py);pos+=tk.length}
+  return px+Math.min(pos,upto)*cw;
+}
+function mvKode(x,W,H,t,ts){
+  const T=MV.t,name=mvCamel(T.title).slice(0,16),fs=W*.037,lh=fs*1.62,mono=`500 ${fs}px "JetBrains Mono",ui-monospace,Menlo,Consolas,monospace`;
+  let g=x.createLinearGradient(0,0,0,H);g.addColorStop(0,'#15161c');g.addColorStop(1,'#0c0d12');x.fillStyle=g;x.fillRect(0,0,W,H);
+  mvStars(x,W,H,t);x.textBaseline='alphabetic';x.textAlign='left';x.font=mono;const cw=x.measureText('M').width;
+  const z=1+.03*Math.sin(t*.6);x.save();x.translate(W/2,H*.42);x.scale(z,z);x.translate(-W/2,-H*.42);
+  // tab & breadcrumb
+  const ty=H*.1,th=H*.05;x.fillStyle='#101116';x.fillRect(0,ty,W,th);x.fillStyle='#1c1d25';x.fillRect(0,ty,W*.5,th);x.fillStyle='#ffd866';x.fillRect(0,ty,W*.5,H*.003);
+  x.font=`700 ${fs*.62}px "JetBrains Mono",monospace`;x.fillStyle='#4aa3ff';x.fillText('TS',W*.03,ty+th*.62);x.font=`500 ${fs*.78}px "JetBrains Mono",monospace`;x.fillStyle='#e6e9ef';x.fillText(poFit(x,name+'.ts',W*.38),W*.095,ty+th*.62);x.fillStyle='#7a8190';x.fillText('lirik.ts',W*.56,ty+th*.62);
+  x.fillStyle='#8b93a3';x.font=`500 ${fs*.66}px "JetBrains Mono",monospace`;x.fillText(poFit(x,`raly › ${name}.ts › ƒ ${name}`,W*.9),W*.03,ty+th+H*.03);
+  x.font=mono;
+  // isi kode
+  const rows=Math.floor((H*.7-H*.215)/lh),codeX=cw*4.6,top=H*.215;
+  const L=[`async function ${name}() {`];let i=MV.lines.length?lyActive(MV.lines,ts):-1;
+  const maxC=Math.floor((W-codeX-cw*.6)/cw);for(let k=0;k<=i;k++)L.push(mvKodeLine(k,MV.lines[k].text,maxC));
+  if(!MV.lines.length){L.push('  // belum ada lirik sinkron','  play("'+String(T.title).replace(/"/g,'')+'");')}
+  let upto=1e9;
+  if(i>=0){const cl=MV.lines[i],nx=MV.lines[i+1],sp=Math.max(.6,((nx?nx.timeSec:cl.timeSec+4)-cl.timeSec)*.7);upto=Math.floor(Math.min(1,(ts-cl.timeSec)/sp)*L[L.length-1].length)}
+  else if(MV.lines.length)upto=Math.floor(Math.min(1,ts/1.2)*L[0].length);
+  const done=i<0&&MV.lines.length?0:L.length-1,first=Math.max(0,L.length-rows);let caretX=codeX,caretY=top;
+  for(let r=first;r<L.length;r++){
+    const yb=top+(r-first)*lh+lh*.72,cur=r===L.length-1;
+    if(cur){x.fillStyle='rgba(255,255,255,.055)';x.fillRect(0,yb-lh*.72,W,lh)}
+    x.font=mono;x.fillStyle=cur?'#c9ced8':'#5c6372';x.textAlign='right';x.fillText(String(r+1),cw*3.2,yb);x.textAlign='left';
+    const n=cur&&!(i<0&&!MV.lines.length)?upto:(i<0&&MV.lines.length&&r===0?upto:1e9);
+    const ex=mvKodeDraw(x,L[r],codeX,yb,cw,n);
+    if(r%3===1&&n>=L[r].length){const a=L[r].indexOf('"');if(a>0){x.strokeStyle='#ffd866';x.lineWidth=Math.max(1,fs*.06);x.beginPath();const x0=codeX+a*cw,x1=codeX+(L[r].length)*cw,yy=yb+lh*.16;x.moveTo(x0,yy);for(let q=x0,u=0;q<x1;q+=cw*.35,u++)x.lineTo(q+cw*.35,yy+(u%2?-1:1)*fs*.1);x.stroke()}}
+    if(cur){caretX=ex;caretY=yb;
+      if(i>=0&&upto>=L[r].length){const w0=(String(MV.lines[i].text).split(/\s+/)[0]||'').toLowerCase().replace(/[^a-z0-9]/g,'');if(w0){x.font=`600 ${fs*.6}px "JetBrains Mono",monospace`;const lab='⚠ '+poFit(x,w0,cw*8),bw=x.measureText(lab).width+cw*1.2,bx=W-bw-cw*1.2;if(bx>ex+cw){x.fillStyle='rgba(255,216,102,.14)';rrect(x,bx,yb-lh*.62,bw,lh*.8,lh*.16);x.fill();x.fillStyle='#ffd866';x.fillText(lab,bx+cw*.6,yb-lh*.07)}x.font=mono}}}
+  }
+  const typing=i>=0&&upto<L[L.length-1].length;
+  if(typing||Math.floor(t*2.2)%2===0){x.save();x.shadowColor='#ffd866';x.shadowBlur=fs*.7;x.fillStyle='#ffd866';x.fillRect(caretX+cw*.1,caretY-lh*.62,Math.max(2,cw*.22),lh*.86);x.restore()}
+  // terminal
+  const tyT=H*.72;x.fillStyle='#0f1015';x.fillRect(0,tyT,W,H-tyT);x.fillStyle='#262833';x.fillRect(0,tyT,W,Math.max(1,H*.0015));
+  x.font=`600 ${fs*.62}px "JetBrains Mono",monospace`;let tx=W*.04;[['MASALAH','#7a8190'],['KELUARAN','#7a8190'],['TERMINAL','#fff'],['KONSOL','#7a8190']].forEach(([l,c])=>{x.fillStyle=c;x.fillText(l,tx,tyT+H*.035);if(l==='TERMINAL'){x.fillStyle='#ffd866';x.fillRect(tx,tyT+H*.045,x.measureText(l).width,Math.max(2,H*.0025))}tx+=x.measureText(l).width+W*.05});
+  x.font=`500 ${fs*.86}px "JetBrains Mono",monospace`;const cw2=x.measureText('M').width;let yy=tyT+H*.1;
+  const show=[];for(let k=Math.max(0,i-2);k<i;k++)show.push(k);
+  show.forEach(k=>{const lab=k%2?'galat':'awas';x.fillStyle=k%2?'#ff6b6b':'#ffd866';x.font=`700 ${fs*.86}px "JetBrains Mono",monospace`;x.fillText(lab,W*.04,yy);const lw=x.measureText(lab+' ').width;x.font=`500 ${fs*.86}px "JetBrains Mono",monospace`;x.fillStyle='#d5d9e2';x.fillText(poFit(x,`brs ${k+1}: ${String(MV.lines[k].text).toLowerCase()}`,W*.92-lw),W*.04+lw,yy);yy+=fs*1.55});
+  x.fillStyle='#7dcfff';x.fillText(poFit(x,name.toLowerCase().slice(0,14)+' →',W*.7),W*.04,Math.max(yy,tyT+H*.1));
+  x.restore();
+  x.textAlign='center';x.fillStyle='rgba(255,255,255,.55)';x.font=`italic 700 ${W*.04}px "Playfair Display",Georgia,serif`;x.fillText(MV.user?MV.user.replace(/^@/,''):'Raly Music',W/2,H*.96);x.textAlign='left';
+}
 /* ---- ekspor ---- */
 async function mvRec(){
   if(MV.rec||!MV.t)return;
@@ -2486,7 +2730,7 @@ async function mvRec(){
     await new Promise(res=>{const f=()=>{const t=(performance.now()-t0)/1000;if(t>=dur){res();return}mvRender(x,W,H,t);if(st)st.textContent='● Merekam… '+Math.floor(t)+'/'+dur+' dtk — jangan tutup layar';requestAnimationFrame(f)};f()});
     mr.stop();if(au)au.pause();await Promise.race([done,new Promise(r=>setTimeout(r,3000))]);
     if(!ch.length)throw new Error('video kosong, coba 540p');
-    const type=(mr.mimeType||mt||'video/webm').split(';')[0],ext=type.includes('mp4')?'mp4':'webm',b=new Blob(ch,{type});
+    const type=(mr.mimeType||mt||'video/webm').split(';')[0],ext=type.includes('mp4')?'mp4':'webm';let b=new Blob(ch,{type});b=await vidFix(b,dur);
     if(PO.vid&&PO.vid.url)try{URL.revokeObjectURL(PO.vid.url)}catch{}
     PO.vid={b,url:URL.createObjectURL(b),name:'Raly-MusicVideo.'+ext,type};
     if(st)st.textContent='Selesai ✓';
