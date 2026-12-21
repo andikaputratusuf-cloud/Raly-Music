@@ -497,7 +497,7 @@ button:active{transform:scale(.95)}
     <div id="npb"></div>
   </div>
   <div id="dock">
-    <nav id="tabs" class="gl"><button data-v="home" aria-label="Beranda" data-i="home"></button><button data-v="explore" aria-label="Jelajah" data-i="compass"></button><button data-v="chat" aria-label="Chat" data-i="chat"></button><button data-v="lib" aria-label="Pustaka" data-i="lib"></button></nav>
+    <nav id="tabs" class="gl"><button data-v="home" aria-label="Beranda" data-i="home"></button><button data-v="explore" aria-label="Jelajah" data-i="compass"></button><button data-v="preview" aria-label="Preview Lagu" data-i="play"></button><button data-v="chat" aria-label="Chat" data-i="chat"></button><button data-v="lib" aria-label="Pustaka" data-i="lib"></button></nav>
     <button id="libb" class="gl" data-v="search" aria-label="Cari" data-i="search"></button>
   </div>
 </div>
@@ -607,7 +607,7 @@ function go(v,arg,noPush){
   Promise.resolve(f&&f(arg)).catch(e=>{console.error(e);toast(e.message||'Terjadi kesalahan')});
 }
 function back(){const h=hist.pop();if(!h)return go('home');go(h[0],h[1],true);setTimeout(()=>$('#main').scrollTop=h[2],60)}
-document.querySelectorAll('#dock [data-v]').forEach(b=>b.onclick=()=>go(b.dataset.v));
+document.querySelectorAll('#dock [data-v]').forEach(b=>b.onclick=()=>b.dataset.v==='preview'?fdOpen():go(b.dataset.v));
 const bk=()=>`<button class="ib" onclick="back()" aria-label="Kembali">${ic('back')}</button>`;
 const stale=t=>t!==RT;
 
