@@ -1,5 +1,5 @@
 {
-  "functions": { "api/music.js": { "maxDuration": 25 } },
+  "functions": { "api/music.js": { "maxDuration": 25 }, "api/spotify.js": { "maxDuration": 25 } },
   "headers": [
     { "source": "/(.*)", "headers": [ { "key": "Cache-Control", "value": "no-cache, must-revalidate" } ] },
     { "source": "/api/(.*)", "headers": [ { "key": "Cache-Control", "value": "public, max-age=0, s-maxage=300" } ] }
