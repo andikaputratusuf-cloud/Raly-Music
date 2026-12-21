@@ -488,7 +488,7 @@ button:active{transform:scale(.95)}
 /* ================= KONFIGURASI ================= */
 const SB_URL='https://zgrmccbpxyvlstqldyhk.supabase.co', SB_KEY='sb_publishable_g7g6urPjkEGsZhvMleD_Qw_4Oae4xSs';
 const CHANNEL_URL='https://whatsapp.com/channel/0029VbDDinF3wtbFoo8Sn81q';
-const TURNSTILE_KEY=''; // Site Key Cloudflare Turnstile (lihat petunjuk). Kosong = verifikasi tidak ditampilkan
+const TURNSTILE_KEY='0x4AAAAAAG540eDNYV4QSmZSXIQAb_j-LGY'; // Site Key Cloudflare Turnstile (lihat petunjuk). Kosong = verifikasi tidak ditampilkan
 // Unggah foto: isi salah satu atau keduanya (urutan: Cloudinary dulu, lalu Firebase sebagai cadangan)
 const UPLOAD={
   cloudName:'j95eblgg',   // Cloudinary: Cloud name
@@ -2142,10 +2142,19 @@ async function popOut(auto){
       w.document.body.style.cssText='margin:0;background:#050506;overflow:hidden';w.document.body.innerHTML='<div id="pdi"></div>';
       w.document.addEventListener('click',e=>diAct(e,w));w.addEventListener('pagehide',()=>{POP.dw=null;POP.on=false;diRender()});popDocRender();toast('Pop-out aktif');return}catch(e){}
   }
+  if(document.pictureInPictureEnabled===false){if(!auto)popHelp('Browser/HP ini mematikan Picture-in-Picture.');return}
   try{
-    popSetup();await POP.v.play();await POP.v.requestPictureInPicture();POP.on=true;
+    popSetup();const v=POP.v;popImg();popDraw();
+    if(v.readyState<1){const t=setInterval(popDraw,150);await new Promise(r=>{v.addEventListener('loadedmetadata',r,{once:true});setTimeout(r,3000)});clearInterval(t)}
+    try{await v.play()}catch{}
+    await v.requestPictureInPicture();POP.on=true;
     if(!auto)toast('Pop-out aktif. Pindah ke aplikasi lain, jendela musik tetap tampil.');
-  }catch(e){if(!auto)toast('Browser ini tidak mengizinkan pop-out. Coba Chrome terbaru.')}
+  }catch(e){if(!auto)popHelp((e&&e.name?e.name+': ':'')+(e&&e.message||''))}
+}
+function popHelp(err){
+  modal(`<h2>Pop-out belum diizinkan</h2><p style="color:var(--sub);font-size:14px;line-height:1.5">Pop-out memakai fitur <b>Picture-in-Picture</b> milik HP. Browser tidak bisa meminta izin ini sendiri, jadi aktifkan dari pengaturan HP:</p>
+  <ol style="color:var(--tx);font-size:14px;line-height:1.7;padding-left:20px;margin:10px 0"><li>Buka <b>Setelan HP → Aplikasi → Chrome</b> (atau browser yang kamu pakai).</li><li>Pilih <b>Picture-in-picture</b> (kadang ada di "Akses khusus aplikasi" / "Fitur lanjutan").</li><li>Aktifkan <b>Izinkan Picture-in-picture</b>.</li><li>Kembali ke Raly Music, lalu ketuk <b>Coba lagi</b>.</li></ol>
+  <small style="color:var(--sub)">Detail: ${esc(err||'tidak diketahui')}</small><div class="pch" style="margin-top:12px"><button class="on" onclick="closeM();popOut()">Coba lagi</button><button onclick="closeM()">Tutup</button></div>`);
 }
 function popDocRender(){const w=POP.dw;if(!w)return;const h=w.document.getElementById('pdi');if(!h)return;h.className='di open';h.dataset.t=S.dit==='light'?'light':'black';h.dataset.g=S.dig?'1':'0';h.style.cssText='position:static;transform:none;width:100%;height:100%;border-radius:0;box-shadow:none';h.innerHTML=diInner();h.parentNode.style.background=S.dit==='light'?'#f4f5f8':'#050506'}
 if('mediaSession' in navigator){try{navigator.mediaSession.setActionHandler('enterpictureinpicture',()=>{if(S.dauto&&cur&&isP)popOut(true)})}catch{}}
