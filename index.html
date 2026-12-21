@@ -806,6 +806,7 @@ function play(t,list){
   if('mediaSession' in navigator){try{navigator.mediaSession.metadata=new MediaMetadata({title:t.title,artist:t.artist,album:t.album?.name||'',artwork:thumbOf(t)?[{src:thumbOf(t),sizes:'512x512'}]:[]})}catch{}}
 }
 const slim=t=>({videoId:t.videoId,songId:t.songId,title:t.title,artist:t.artist,artists:t.artists,album:t.album,duration:t.duration,thumbnail:t.thumbnail,audioUrl:t.audioUrl,explicit:t.explicit,type:t.type});
+function openYTM(k){const t=TR[k]||cur;if(!t||!t.videoId)return;closeM();window.open('https://music.youtube.com/watch?v='+encodeURIComponent(t.videoId),'_blank')}
 function playK(k,lid){const t=TR[k];if(!t)return;play(t,lid&&LISTS[lid]?LISTS[lid]:undefined)}
 function playAll(lid,sh){const l=LISTS[lid]||[];if(!l.length)return toast('Daftar kosong');shufOn=!!sh;shufUi();play(sh?l[Math.floor(Math.random()*l.length)]:l[0],l)}
 function setP(v){isP=v;try{diRender();if(AOD.on)aodRender()}catch{}const b=$('#pp');if(b)b.innerHTML=ic(v?'pause':'play',22);const c=$('#npp');if(c)c.innerHTML=ic(v?'pause':'play',30);if('mediaSession' in navigator)navigator.mediaSession.playbackState=v?'playing':'paused'}
@@ -1218,10 +1219,25 @@ async function mvSp(){
   try{
     const d=await spApi('find',{q:t.title+' '+String(t.artist).split(',')[0]},3600000);
     if(!d.found||!d.preview)return toast('Preview Spotify tidak ditemukan untuk lagu ini');
-    MV.aSrc={url:spAud(d.preview),blob:false};MV.aName='Preview Spotify 30 dtk';MV.pv=true;MV.linesBak=MV.lines;MV.lines=[];MV.start=0;MV.tp=0;MV.dur=Math.min(MV.dur,30);mvEdit();
+    MV.aSrc={url:spAud(d.preview),blob:false};MV.aName='Preview Spotify 30 dtk';MV.pv=true;MV.lyOff=MV.lyOff||0;MV.start=0;MV.tp=0;MV.dur=Math.min(MV.dur,30);mvShift();mvEdit();
   }catch(e){toast('Gagal mengambil preview Spotify')}
 }
-function mvSpOff(){MV.aSrc=null;MV.aName='';MV.pv=false;MV.lines=MV.linesBak||[];MV.tp=0;MV.start=0;mvEdit()}
+function mvSpOff(){MV.aSrc=null;MV.aName='';MV.pv=false;MV.lines=MV.linesFull;MV.tp=0;MV.start=0;mvEdit()}
+/* lirik Raly diselaraskan dengan preview: lyOff = detik di lagu penuh tempat preview mulai */
+function mvShift(){
+  if(!MV.pv){MV.lines=MV.linesFull;return}
+  MV.lines=MV.linesFull.map(l=>({...l,timeSec:l.timeSec-MV.lyOff})).filter(l=>l.timeSec>-10&&l.timeSec<MV.dur+40);
+}
+function mvLyAt(i){const l=MV.linesFull[+i];if(!l)return;MV.lyOff=l.timeSec;mvShift();MV.tp=0;mvScrub(0);mvEdit()}
+function mvLyNudge(d){MV.lyOff=Math.max(0,+(MV.lyOff+d).toFixed(2));mvShift();const e=$('#mvof');if(e)e.textContent=fmt(MV.lyOff)+(MV.lyOff%1?'':'')}
+function mvLyUi(){
+  if(!MV.pv)return '';
+  if(!MV.linesFull.length)return `<small style="display:block;margin-top:10px;color:var(--sub)">Lirik sinkron belum ditemukan untuk lagu ini.</small>`;
+  const cur=MV.linesFull.reduce((b,l,i)=>Math.abs(l.timeSec-MV.lyOff)<Math.abs(MV.linesFull[b].timeSec-MV.lyOff)?i:b,0);
+  return `<div style="margin-top:12px"><b style="font-size:13.5px">Selaraskan lirik Raly dengan preview</b><small style="display:block;color:var(--sub);margin:4px 0 8px">Dengarkan preview, lalu pilih baris lirik yang dinyanyikan di detik pertama.</small>
+  <select class="gb" style="width:100%;padding:12px;border-radius:14px;background:var(--sh);color:var(--tx);border:1px solid var(--bd)" onchange="mvLyAt(this.value)">${MV.linesFull.slice(0,120).map((l,i)=>`<option value="${i}" ${i===cur?'selected':''}>${fmt(l.timeSec)} · ${esc(String(l.text).slice(0,48))}</option>`).join('')}</select>
+  <div style="display:flex;align-items:center;gap:8px;margin-top:8px"><small style="color:var(--sub);flex:1">Geser halus (mulai dari <span id="mvof">${fmt(MV.lyOff)}</span>)</small><button class="gb" onclick="mvLyNudge(-.5)">−0,5 dtk</button><button class="gb" onclick="mvLyNudge(.5)">+0,5 dtk</button></div></div>`;
+}
 
 /* ================= PUSTAKA ================= */
 let LST={t:'',items:[]};
@@ -1306,7 +1322,7 @@ function menu(k){
   const art=(t.artists||[]).find(a=>a.artistId);
   modal(`<div style="display:flex;gap:12px;align-items:center;margin-bottom:8px"><div class="th">${IMG(thumbOf(t))}</div><div style="min-width:0"><b>${esc(t.title)}</b><small style="display:block">${esc(t.artist)}</small></div></div>
   ${it('next','Putar berikutnya',`qNext('${k}')`)}${it('queue','Tambah ke antrean',`qAdd('${k}')`)}${it('lib','Ke playlist',`setTimeout(()=>addPl('${k}'),50)`)}${it('heart',isLiked(t)?'Hapus dari Disukai':'Suka',`likeK('${k}');toast('${isLiked(t)?'Dihapus dari Disukai':'Ditambahkan ke Disukai'}')`)}
-  ${art?it('user','Lihat artis',`openD('artist','${esc(art.artistId)}')`):''}${t.album&&t.album.albumId?it('disc','Lihat album',`openD('album','${esc(t.album.albumId)}')`):''}${t.videoId?it('radio','Mulai radio',`startRadio('${k}')`):''}${it('disc','Buat video musik',`mvOpen('${k}')`)}
+  ${art?it('user','Lihat artis',`openD('artist','${esc(art.artistId)}')`):''}${t.album&&t.album.albumId?it('disc','Lihat album',`openD('album','${esc(t.album.albumId)}')`):''}${t.videoId?it('radio','Mulai radio',`startRadio('${k}')`):''}${it('disc','Buat video musik',`mvOpen('${k}')`)}${t.videoId?it('play','Buka di YouTube Music (jalan di latar)',`openYTM('${k}')`):''}
   ${isStaff()&&t.songId&&t.src!=='ytmusic'?it('edit','Edit lagu',`songForm('${t.songId}')`)+it('trash','Hapus lagu',`delSong('${t.songId}')`):''}`);
 }
 async function startRadio(k){
@@ -2315,7 +2331,7 @@ setInterval(()=>{
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&S.dauto&&isP&&!userPaused&&!POP.on)popOut(true).catch(()=>{})});
 
 /* ================= MUSIC TO VIDEO ================= */
-const MV={pv:false,linesBak:null,t:null,style:'kaset',start:0,dur:30,user:'',pos:'kanan',font:'fj',fl:'red',lines:[],img:null,aSrc:null,aName:'',au:null,q:960,play:true,t0:0,tp:0,raf:0,rec:false,tk:0,wasP:false};
+const MV={pv:false,linesFull:[],lyOff:0,linesBak:null,t:null,style:'kaset',start:0,dur:30,user:'',pos:'kanan',font:'fj',fl:'red',lines:[],img:null,aSrc:null,aName:'',au:null,q:960,play:true,t0:0,tp:0,raf:0,rec:false,tk:0,wasP:false};
 const MVF={fj:['Fjalla One','Fjalla'],bold:['Plus Jakarta Sans','Tebal'],clean:['Outfit','Bersih'],serif:['Playfair Display','Serif']};
 const MVFL={red:['#3a0008','#b0102a','#ff4358','Merah'],pink:['#4a0f2e','#c2327a','#ff8fcf','Pink'],purple:['#1e0f4a','#6a3fd0','#c3a2ff','Ungu'],gold:['#4a2a00','#c77d0a','#ffd36b','Emas']};
 const mvF=(w,px,f)=>`${w} ${px}px "${(MVF[f||MV.font]||MVF.fj)[0]}","Fjalla One","Plus Jakarta Sans",system-ui,sans-serif`;
@@ -2326,13 +2342,13 @@ function mvPick(){
   modal(`<h2>Pilih lagu</h2><div style="max-height:60vh;overflow:auto">${all.slice(0,40).map(t=>{const k=reg(t);return `<div class="row" onclick="mvSet('${k}')"><div class="th">${IMG(thumbOf(t))}</div><div class="i"><b>${esc(t.title)}</b><small>${esc(t.artist)}</small></div></div>`}).join('')}</div>`);
 }
 async function mvSet(k){
-  const t=TR[k];if(!t)return;closeM();MV.t=t;MV.lines=[];MV.img=null;MV.tk++;const tkn=MV.tk;
+  const t=TR[k];if(!t)return;closeM();MV.t=t;MV.lines=[];MV.linesFull=[];MV.lyOff=0;MV.img=null;MV.tk++;const tkn=MV.tk;
   MV.start=0;MV.tp=0;const tot=t.duration||210;MV.dur=Math.min(MV.dur,Math.max(10,Math.floor(tot)));
   MV.aSrc=t.audioUrl?{url:t.audioUrl,blob:false}:null;MV.aName=t.audioUrl?'Audio lagu':'';MV.pv=!!t.preview;if(t.preview)MV.aName='Preview Spotify 30 dtk';
   if(!$('#mvo')){const o=document.createElement('div');o.id='mvo';document.body.appendChild(o);try{if(isP&&!userPaused)toggle()}catch{}}
   mvEdit();
   poCover(t).then(im=>{if(tkn===MV.tk)MV.img=im});
-  if(!t.preview)api('lyrics',{videoId:t.videoId||'custom',title:t.title,artist:t.artist,duration:t.duration||''},3600000).then(r=>{if(tkn!==MV.tk||MV.pv)return;MV.lines=(r.synced&&r.lines)?r.lines:[];mvEdit(true)}).catch(()=>{});
+  api('lyrics',{videoId:t.videoId||'custom',title:t.title,artist:t.artist,duration:t.duration||''},3600000).then(r=>{if(tkn!==MV.tk)return;MV.linesFull=(r.synced&&r.lines)?r.lines:[];mvShift();mvEdit(true)}).catch(()=>{});
 }
 function mvOpen(k){if(k&&TR[k])return mvSet(k);if(cur){return mvSet(reg(cur))}mvPick()}
 function mvClose(){cancelAnimationFrame(MV.raf);if(MV.au){try{MV.au.pause()}catch{}MV.au=null}const o=$('#mvo');if(o)o.remove()}
@@ -2348,7 +2364,7 @@ function mvEdit(keep){
   <div class="mvk"><div class="ps"><span class="rb">${ic('disc',20)}</span><div><b>${MV.play?'Sedang memutar pratinjau':'Pratinjau dijeda'}</b><small>Bagian ${fmt(MV.start)} – ${fmt(MV.start+MV.dur)} (${MV.dur} detik)</small></div></div></div>
   <div class="mvk"><div class="sg2"><img src="${esc(thumbOf(t)||DEF)}" alt=""><div><b>${esc(t.title)}</b><small>${esc(t.artist)} • ${MV.lines.length?'Lirik sinkron':'Tanpa lirik sinkron'}</small></div><button class="gb" onclick="mvPick()">Ganti</button></div></div>
   <div class="mvk"><h4>Gaya video</h4>${chips([['kaset','Kaset'],['apple','Apple Playing'],['bunga','Bunga']],MV.style,k=>`MV.style='${k}';mvEdit()`)}</div>
-  <div class="mvk"><h4>Suara</h4><div class="ps"><div style="flex:1"><b>${MV.aSrc?'✓ '+esc(MV.aName):'Tanpa suara'}</b><small>${MV.aSrc?'Suara ikut terekam ke video.'+(MV.pv?' Preview hanya 30 detik & tanpa lirik sinkron.':''):'Lagu YouTube tidak bisa direkam suaranya oleh browser. Pakai preview Spotify 30 detik atau pilih file audio dari HP.'}</small></div><button class="gb" onclick="$('#mva').click()">${MV.aSrc?'Ganti':'Pilih audio'}</button></div>${!MV.pv&&!MV.aSrc&&MV.t.videoId?`<button class="big" style="margin-top:12px" onclick="mvSp()">Pakai preview Spotify (30 dtk)</button>`:''}${MV.pv&&MV.t.videoId?`<button class="gb" style="margin-top:12px" onclick="mvSpOff()">Lepas preview (kembali ke lirik sinkron)</button>`:''}<input type="file" id="mva" accept="audio/*,video/*" hidden onchange="mvAud(this.files[0]);this.value=''"></div>
+  <div class="mvk"><h4>Suara</h4><div class="ps"><div style="flex:1"><b>${MV.aSrc?'✓ '+esc(MV.aName):'Tanpa suara'}</b><small>${MV.aSrc?'Suara ikut terekam ke video.'+(MV.pv?' Preview hanya 30 detik. Lirik tetap dari Raly.':''):'Lagu YouTube tidak bisa direkam suaranya oleh browser. Pakai preview Spotify 30 detik atau pilih file audio dari HP.'}</small></div><button class="gb" onclick="$('#mva').click()">${MV.aSrc?'Ganti':'Pilih audio'}</button></div>${!MV.pv&&!MV.aSrc&&MV.t.videoId?`<button class="big" style="margin-top:12px" onclick="mvSp()">Pakai preview Spotify (30 dtk)</button>`:''}${MV.pv&&MV.t.videoId?`<button class="gb" style="margin-top:12px" onclick="mvSpOff()">Lepas preview (tanpa suara, lirik penuh)</button>`:''}${mvLyUi()}<input type="file" id="mva" accept="audio/*,video/*" hidden onchange="mvAud(this.files[0]);this.value=''"></div>
   <div class="mvk"><h4>Username (opsional)</h4><div class="inp"><span>${ic('user',20)}</span><input id="mvu" value="${esc(MV.user)}" placeholder="username" maxlength="24" oninput="MV.user=this.value"><button onclick="MV.user='';$('#mvu').value=''" aria-label="Hapus">✕</button></div></div>
   ${MV.style!=='apple'?`<div class="mvk"><h4>Posisi teks & elemen</h4>${chips([['kanan','Teks Kanan'],['kiri','Teks Kiri']],MV.pos,k=>`MV.pos='${k}';mvEdit()`)}</div>`:''}
   ${MV.style==='bunga'?`<div class="mvk"><h4>Warna bunga</h4>${chips(Object.entries(MVFL).map(([k,v])=>[k,v[3]]),MV.fl,k=>`MV.fl='${k}';mvEdit()`)}</div>`:''}
@@ -2359,7 +2375,7 @@ function mvEdit(keep){
   const cv=$('#mvc'),[W,H]=mvSize(MV.q>1000?960:640);cv.width=W;cv.height=H;
   mvAudSetup();mvLoop();
 }
-function mvAud(f){if(!f)return;if(MV.pv){MV.pv=false;MV.lines=MV.linesBak||MV.lines}MV.aSrc={url:URL.createObjectURL(f),blob:true};MV.aName=f.name;mvEdit()}
+function mvAud(f){if(!f)return;if(MV.pv){MV.pv=false;MV.lines=MV.linesFull}MV.aSrc={url:URL.createObjectURL(f),blob:true};MV.aName=f.name;mvEdit()}
 function mvAudSetup(){
   if(MV.au){try{MV.au.pause()}catch{}MV.au=null}
   if(!MV.aSrc)return;const a=new Audio();if(!MV.aSrc.blob)a.crossOrigin='anonymous';a.src=MV.aSrc.url;a.preload='auto';MV.au=a;a.onerror=()=>{MV.au=null};
