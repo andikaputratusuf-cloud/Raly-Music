@@ -150,7 +150,7 @@ export default async function handler(req, res) {
   if (req.query.r === 'img') {
     try {
       const u = new URL(String(req.query.u || ''));
-      if (!/(^|\.)(ytimg\.com|googleusercontent\.com|ggpht\.com|cloudinary\.com)$/.test(u.hostname)) return res.status(403).end();
+      if (!/(^|\.)(ytimg\.com|googleusercontent\.com|ggpht\.com|cloudinary\.com|scdn\.co)$/.test(u.hostname)) return res.status(403).end();
       const r = await fetch(u, { signal: AbortSignal.timeout(8000) });
       if (!r.ok) return res.status(502).end();
       res.setHeader('Content-Type', r.headers.get('content-type') || 'image/jpeg');
