@@ -1341,7 +1341,7 @@ function mp4Fix(buf,wallSec,extra){
     const minf=box('minf',full('smhd',0,0,[0,0,0,0]),box('dinf',full('dref',0,0,be32(1),full('url ',0,1))),stbl);
     const hdlr=full('hdlr',0,0,[0,0,0,0],'soun'.split('').map(c=>c.charCodeAt(0)),new Array(12).fill(0),'SoundHandler'.split('').map(c=>c.charCodeAt(0)).concat([0]));
     const mdia=box('mdia',full('mdhd',0,0,be32(0),be32(0),be32(ex.sr),be32(n*1024),u16(0x55c4),u16(0)),hdlr,minf);
-    const mat=[...be32(0x10000),0,0,0,0,0,0,0,0,...be32(0x10000),0,0,0,0,0,0,0,0,...be32(0x40000000)];
+    const mat=[...be32(0x10000),...be32(0),...be32(0),...be32(0),...be32(0x10000),...be32(0),...be32(0),...be32(0),...be32(0x40000000)];
     const tkhd=full('tkhd',0,7,be32(0),be32(0),be32(T.id),be32(0),be32(Math.round(n*1024/ex.sr*mvTs)),new Array(8).fill(0),u16(0),u16(0),u16(0x100),u16(0),mat,be32(0),be32(0));
     return box('trak',tkhd,mdia);
   }
@@ -1360,10 +1360,11 @@ function mp4Fix(buf,wallSec,extra){
       const tkKids=kids(T.tr).map(k=>k.t==='mdia'?mdia:k.t==='tkhd'?fixDur(u.subarray(k.o,k.e),u[k.b]?28:20,Math.round(T.sec*mvTs),u[k.b],true):u.subarray(k.o,k.e));
       return box('trak',...tkKids);
     });
-    const mvKids=mk.filter(k=>k.t!=='trak'&&k.t!=='mvex').map(k=>k.t==='mvhd'?fixDur(u.subarray(k.o,k.e),u[k.b]?24:16,Math.round(maxSec*mvTs),u[k.b],true):u.subarray(k.o,k.e));
+    const mvKids=mk.filter(k=>k.t!=='trak'&&k.t!=='mvex').map(k=>k.t==='mvhd'?fixNext(fixDur(u.subarray(k.o,k.e),u[k.b]?24:16,Math.round(maxSec*mvTs),u[k.b],true),u[k.b]):u.subarray(k.o,k.e));
     return box('moov',...mvKids,...traks);
   };
   /* tulis durasi di kotak (offset relatif ke payload). dur 32/64 bit */
+  function fixNext(c,ver){const o=8+(ver?108:96);if(o+4<=c.length)new DataView(c.buffer).setUint32(o,tracks.reduce((m,t)=>Math.max(m,t.id),0)+1);return c}
   function fixDur(b,rel,dur,ver,isMv){
     const c=new Uint8Array(b),d=new DataView(c.buffer),hs=8;
     if(ver){d.setBigUint64(hs+rel,BigInt(dur))}else d.setUint32(hs+rel,dur>>>0);
