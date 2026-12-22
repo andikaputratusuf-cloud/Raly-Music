@@ -471,6 +471,38 @@ body[data-sh=bulat] #npi{border-radius:50%}body[data-sh=squircle] #npi{border-ra
 body.spin #npi{animation:clvspin 22s linear infinite;animation-play-state:paused}body.spin.isp #npi{animation-play-state:running}
 .shg{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin:8px 0}.shg button{aspect-ratio:1;border-radius:16px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;background:var(--sh);border:2px solid transparent;font-size:11.5px;font-weight:700}.shg button.on{border-color:var(--ac)}
 .shg i{display:block;width:44px;height:44px;background:var(--ac)}
+
+/* ===== Mochy v4: kaca bening (tanpa blur = ringan), pemutar lebih turun ===== */
+body.mochy .gl,body.mochy #tabs,body.mochy #libb,body.mochy #mini,body.mochy #modal>div,body.mochy .nb2 button,body.mochy .npr .mb{backdrop-filter:none!important;-webkit-backdrop-filter:none!important;background:linear-gradient(140deg,rgba(255,255,255,.26),rgba(255,255,255,.05) 38%,rgba(255,255,255,.02) 62%,rgba(255,255,255,.2)),rgba(8,12,22,.22)!important;border:1px solid rgba(255,255,255,.4)!important;box-shadow:inset 0 1.5px 1px rgba(255,255,255,.6),inset 0 -1.5px 2px rgba(255,255,255,.2),inset 1px 0 1px rgba(255,255,255,.25),0 8px 22px rgba(0,0,0,.34)!important;color:var(--tx)!important}
+body.mochy .npr .mb svg,body.mochy .nb2 button{color:#fff!important}
+body.mochy .ctl .sd,body.mochy .ctl .big{backdrop-filter:none!important;background:linear-gradient(140deg,rgba(255,255,255,.95),rgba(235,240,250,.82))!important;color:#111!important;box-shadow:inset 0 2px 2px #fff,0 8px 20px rgba(0,0,0,.35)!important}
+body.mochy .ctl .sd svg,body.mochy .ctl .big svg{color:#111!important;fill:#111}
+body.mochy #tabs{flex:1 1 0;min-width:0;display:flex}
+body.mochy #mini{background:linear-gradient(140deg,rgba(255,255,255,.24),rgba(255,255,255,.04) 45%,rgba(255,255,255,.16)),rgba(8,12,22,.8)!important}
+body.mochy #modal>div{background:linear-gradient(140deg,rgba(255,255,255,.2),rgba(255,255,255,.04) 45%,rgba(255,255,255,.14)),rgba(8,12,22,.93)!important}
+body.mochy #dock #tabs,body.mochy #dock #libb{background:linear-gradient(140deg,rgba(255,255,255,.26),rgba(255,255,255,.05) 40%,rgba(255,255,255,.18)),rgba(8,12,22,.34)!important}
+body.mochy #tabs button{flex:1 1 0;min-width:0;padding:0;overflow:hidden}
+body.mochy #tabs button.on{flex:1.35 1 0;background:linear-gradient(140deg,rgba(255,255,255,.4),rgba(255,255,255,.1))!important;box-shadow:inset 0 1.5px 1px rgba(255,255,255,.75),inset 0 -1px 2px rgba(255,255,255,.25),0 3px 10px rgba(0,0,0,.25)}
+body.mochy #libb{flex:0 0 56px;width:56px;height:56px;padding:0;align-self:center}
+body.mochy #dock{gap:8px}
+body.mochy #dock svg{color:#fff;filter:drop-shadow(0 1px 2px rgba(0,0,0,.5))}
+body.mochy #dock .on svg{color:var(--acc)}
+.mh1{font-weight:800!important;letter-spacing:-.6px}
+body.mochy .nph{position:relative}
+body.mochy.npp .npc{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:56%;flex:none;pointer-events:none}
+body.mochy.npp #npi{margin:7vh auto 6vh}
+body.mochy .npt{margin-top:2vh}
+body.mochy .ctl{margin:3.2vh 0 2vh}
+body.mochy .nb2{margin-top:3.2vh}
+
+/* ===== Mochy v5: kartu, pilihan cepat, tombol kontrol -> kaca bening ===== */
+body.mochy .ad,body.mochy .card,body.mochy .qpc{background:linear-gradient(140deg,rgba(255,255,255,.24),rgba(255,255,255,.05) 40%,rgba(255,255,255,.02) 60%,rgba(255,255,255,.16)),rgba(8,12,22,.3)!important;border:1px solid rgba(255,255,255,.34)!important;box-shadow:inset 0 1.5px 1px rgba(255,255,255,.5),inset 0 -1.5px 2px rgba(255,255,255,.15),0 8px 20px rgba(0,0,0,.3)!important;backdrop-filter:none!important}
+body.mochy .qpc{gap:0;background-color:rgba(8,12,22,.3)}
+body.mochy .qpc .row{background:none!important;border-bottom:1px solid rgba(255,255,255,.1)}
+body.mochy .qpc .row:last-child{border-bottom:0}
+body.mochy .ad .btn{background:linear-gradient(140deg,rgba(255,255,255,.24),rgba(255,255,255,.05) 40%,rgba(255,255,255,.02) 60%,rgba(255,255,255,.16)),rgba(255,255,255,.12)!important;color:var(--tx)!important;border:1px solid rgba(255,255,255,.45);box-shadow:inset 0 1.5px 1px rgba(255,255,255,.6)}
+body.mochy .ctl .sd,body.mochy .ctl .big{background:linear-gradient(140deg,rgba(255,255,255,.24),rgba(255,255,255,.05) 40%,rgba(255,255,255,.02) 60%,rgba(255,255,255,.16)),rgba(8,12,22,.28)!important;color:#fff!important;border:1px solid rgba(255,255,255,.42);box-shadow:inset 0 1.5px 1px rgba(255,255,255,.65),inset 0 -1.5px 2px rgba(255,255,255,.2),0 8px 20px rgba(0,0,0,.3)!important}
+body.mochy .ctl .sd svg,body.mochy .ctl .big svg{color:#fff!important;fill:#fff;filter:drop-shadow(0 1px 2px rgba(0,0,0,.5))}
 /* mini */
 #mini{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(90px + env(safe-area-inset-bottom));width:min(92vw,440px);padding:8px 14px 10px 8px;z-index:7;border-radius:30px}
 #mini .row{padding:0}#mini .row img{width:42px;height:42px;border-radius:50%}
@@ -1016,7 +1048,7 @@ function renderNp(){
     <div class="ctl"><button class="sd" onclick="prev()" aria-label="Sebelumnya">${ic('prev',24)}</button><button class="big" id="npp" onclick="toggle()" aria-label="Putar/Jeda"></button><button class="sd" onclick="next()" aria-label="Berikutnya">${ic('next',24)}</button></div>
     <div class="ctl2"><button id="shb" onclick="shuf()" class="${shufOn?'on':''}">${ic('shuffle',20)}<span>Acak</span></button><button id="rpb" onclick="rep()"></button></div>
     <div class="vol">${ic('vol',20)}<input type="range" id="vl" min="0" max="100" value="${S.vol}" aria-label="Volume"></div>
-    <div class="nb2"><button onclick="npTab('q')" aria-label="Antrean">${ic('queue',22)}</button><button onclick="sleepForm()" aria-label="Tidur">${ic('clock',22)}</button><button onclick="npTab('ly')" aria-label="Lirik">Aa</button><button onclick="spdForm()" aria-label="Kecepatan">${S.spd&&S.spd!==1?S.spd+'x':'1x'}</button></div>
+    <div class="nb2"><button onclick="npTab('q')" aria-label="Antrean">${ic('queue',22)}</button><button onclick="sleepForm()" aria-label="Tidur">${ic('clock',22)}</button><button onclick="npTab('ly')" aria-label="Lirik">Aa</button><button onclick="spdForm()" aria-label="Kecepatan">${S.spd&&S.spd!==1?S.spd+'x':'1x'}</button><button onclick="shapeForm()" aria-label="Bentuk sampul"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3c2 0 3 2 3 3.5 1.5-.5 4 .3 4 2.7 0 1.5-1 2.3-2 2.8 1 .8 1.4 2.3.6 3.6-1 1.6-3 1.2-3.6.9C13.600 18.500 13 21 12 21s-1.600-2.500-2-3.500c-.600.300-2.600.700-3.600-.9-.800-1.300-.400-2.800.600-3.600-1-.500-2-1.300-2-2.800C5 6.800 7.500 6 9 6.500 9 5 10 3 12 3z"/></svg></button></div>
     <div class="nb"><button class="${S.radio?'on':''}" onclick="S.radio=!S.radio;saveS();this.classList.toggle('on',S.radio);toast(S.radio?'Radio otomatis aktif':'Radio otomatis mati')">${ic('radio',18)}Radio</button><button onclick="addPl('${tk(s)}')">${ic('plus',18)}Playlist</button><button onclick="sleepForm()">${ic('moon',18)}Tidur</button><button onclick="spdForm()">${ic('radio',18)}${S.spd&&S.spd!==1?S.spd+'x':'Kecepatan'}</button></div>`;
     hearts();setP(isP);repUi();
     const sk=$('#sk');sk.oninput=e=>{sk.dataset.d=1;const d=D();$('#t1').textContent=fmt(e.target.value/1000*d)};sk.onchange=e=>{delete sk.dataset.d;const d=D();if(d)seek(e.target.value/1000*d)};
